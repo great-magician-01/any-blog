@@ -1,0 +1,37 @@
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import { api } from '../api/client'
+import type { AuthUser } from '../api/types'
+
+export const useAuthStore = defineStore('auth', () => {
+  const user = ref<AuthUser | null>(null)
+  const ready = ref(false)
+
+  async function fetchMe() {
+    try {
+      const { data } = await api.get<AuthUser>('/auth/me')
+      user.value = data
+    } catch {
+      user.value = null
+    } finally {
+      ready.value = true
+    }
+  }
+
+  async function login(username: string, password: string) {
+    const { data } = await api.post<AuthUser>('/auth/login', { username, password })
+    user.value = data
+    ready.value = true
+    return data
+  }
+
+  async function logout() {
+    try {
+      await api.post('/auth/logout')
+    } finally {
+      user.value = null
+    }
+  }
+
+  return { user, ready, fetchMe, login, logout }
+})

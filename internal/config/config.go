@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/joho/godotenv"
@@ -15,9 +16,12 @@ var schemaPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // Config 是进程级配置，全部来自环境变量（开发时可用仓库根目录的 .env）。
 type Config struct {
-	Port      string
-	StaticDir string
-	DB        DB
+	Port         string
+	StaticDir    string
+	UploadDir    string
+	CookieSecure bool
+	SessionDays  int
+	DB           DB
 }
 
 // DB 是 PostgreSQL 连接配置。数据库为外部实例，应用不管理其生命周期。
@@ -36,8 +40,11 @@ func Load() (*Config, error) {
 	_ = godotenv.Load()
 
 	cfg := &Config{
-		Port:      env("APP_PORT", "16890"),
-		StaticDir: env("STATIC_DIR", "web/dist"),
+		Port:         env("APP_PORT", "16890"),
+		StaticDir:    env("STATIC_DIR", "web/dist"),
+		UploadDir:    env("UPLOAD_DIR", "data/uploads"),
+		CookieSecure: envBool("COOKIE_SECURE", false),
+		SessionDays:  envInt("SESSION_DAYS", 7),
 		DB: DB{
 			Host:     strings.TrimSpace(os.Getenv("DB_HOST")),
 			Port:     env("DB_PORT", "5432"),
@@ -63,6 +70,28 @@ func env(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func envBool(key string, fallback bool) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(key))) {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	}
+	return fallback
+}
+
+func envInt(key string, fallback int) int {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return fallback
+	}
+	return n
 }
 
 func (d DB) baseURL() *url.URL {
