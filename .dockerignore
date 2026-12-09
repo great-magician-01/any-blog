@@ -1,0 +1,11 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+design/
+data/
+web/node_modules
+web/dist
+*.md
+bin/

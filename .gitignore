@@ -1,0 +1,25 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# go
+/bin/
+*.exe
+
+# app data
+/data/
+/uploads/
+
+# frontend
+web/node_modules/
+web/dist/
+web/.vite/
+
+# editors & os
+.vscode/
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log

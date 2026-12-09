@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>随记 · 主页设计说明 v0.2</title>
+<style>
+  :root{
+    --sans:"Segoe UI Variable Text","Segoe UI","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+    --mono:"Cascadia Mono","Consolas","SF Mono",ui-monospace,monospace;
+    --serif:"Constantia","Cambria","Songti SC",Georgia,serif;
+    --paper:#f4f3f1; --card:#fff; --ink:#26292b; --ink2:#52575a; --muted:#8d9193;
+    --line:#e4e1da; --line2:#d5d1c8; --accent:#5f7078; --soft:#eceff0;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:400 14.5px/1.68 var(--sans);
+    -webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(760px 380px at 92% -8%,rgba(95,112,120,.07),transparent 72%)}
+  a{color:inherit}
+  code{font-family:var(--mono);font-size:.9em;background:rgba(38,41,43,.05);padding:1px 4px;border-radius:4px}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+
+  .top{padding:52px 0 34px;border-bottom:1px solid var(--line)}
+  .eyebrow{margin:0 0 14px;font:600 11px/1 var(--mono);letter-spacing:.18em;color:var(--accent);text-transform:uppercase}
+  h1{margin:0;font-size:32px;line-height:1.3;font-weight:700;letter-spacing:-.02em}
+  .lede{margin:14px 0 0;max-width:64ch;font-size:14.8px;line-height:1.78;color:var(--ink2)}
+  .top-meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:22px;font:500 11px/1.6 var(--mono);color:var(--muted);letter-spacing:.02em}
+  .top-meta b{color:var(--ink2);font-weight:600}
+  .draft{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:5px;background:var(--soft);color:#4b5b63;font-weight:600;letter-spacing:.06em}
+  .draft::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--accent)}
+
+  .sec{padding:46px 0 6px}
+  .sec-head{display:flex;align-items:baseline;gap:14px;padding-bottom:11px;border-bottom:1px solid var(--line);margin-bottom:24px}
+  .num{font:600 11.5px/1 var(--mono);color:var(--accent);letter-spacing:.06em;flex:none;padding-top:2px}
+  h2{margin:0;font-size:20px;line-height:1.4;font-weight:700;letter-spacing:-.01em}
+  .sec-sub{margin:0 0 0 auto;font-size:11.5px;color:var(--muted);text-align:right;max-width:36ch}
+  h3{margin:26px 0 10px;font-size:13.5px;font-weight:700;letter-spacing:.01em}
+  p{margin:0 0 12px}
+  .note{font-size:12.4px;line-height:1.72;color:var(--muted)}
+
+  .tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:520px}
+  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  thead th{font:600 10.5px/1 var(--mono);letter-spacing:.1em;color:var(--muted);background:#fbfaf7;text-transform:uppercase}
+  tbody tr:last-child td{border-bottom:0}
+  td b{font-weight:600}
+  .yes{color:#4b5b63;font-weight:600}
+  .no{color:#8f7468;font-weight:600}
+
+  .wire{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:14px;background:#fbfaf7}
+  .wire text{font-family:var(--sans);fill:#7c8285}
+  .wire .wt{font-size:13px;font-weight:600;fill:#3a4042}
+  .wire .wm{font-family:var(--mono);font-size:10.5px;letter-spacing:.03em}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:12px;font-size:12px;color:var(--muted)}
+  .legend b{color:var(--ink2);font-weight:600}
+
+  .bp-grid{display:grid;grid-template-columns:1.55fr 1.15fr .8fr;gap:14px;margin-top:6px}
+  .bp{margin:0}
+  .bp-frame{display:flex;gap:4px;align-items:stretch;height:104px;padding:5px;border:1px solid var(--line2);border-radius:8px;background:var(--card)}
+  .bp-frame span{display:block;border-radius:4px;background:#eef0ee}
+  .bp-frame .c3{background:#ece7e3}
+  .bp figcaption{margin-top:8px;font:500 10px/1.6 var(--mono);color:var(--muted)}
+  .bp.hi .bp-frame{border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
+
+  .sw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:10px}
+  .sw{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--card)}
+  .sw-chip{height:50px;border-bottom:1px solid var(--line)}
+  .sw-meta{padding:8px 10px 9px}
+  .sw-meta b{display:block;font-size:12.2px;font-weight:600}
+  .sw-meta code{display:block;margin-top:2px;background:none;padding:0;font-size:10.3px;color:var(--muted);letter-spacing:.02em}
+  .dark-panel{margin-top:14px;padding:18px;border-radius:14px;background:#141617;border:1px solid #262b2d}
+  .dark-panel .cap{font:500 10.3px/1 var(--mono);letter-spacing:.12em;color:#82878a;margin:0 0 12px;text-transform:uppercase}
+  .dark-panel .sw{border-color:#2a3032;background:#1b1e1f}
+  .dark-panel .sw-chip{border-bottom-color:#2a3032}
+  .dark-panel .sw-meta b{color:#e6e7e5}
+  .dark-panel .sw-meta code{color:#82878a}
+  .cat-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:8px}
+  .cat-s{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--cat-soft);color:var(--cat);font-size:11px;font-weight:600;letter-spacing:.08em;line-height:1.4}
+  .cat-s b{display:block;font-size:12.4px;letter-spacing:.02em;margin-bottom:3px}
+  .cat-s code{background:none;padding:0;color:var(--cat);opacity:.75;font-size:10px}
+  .t-code{--cat:#5f7a6e;--cat-soft:#edf1ee}
+  .t-design{--cat:#a3786a;--cat-soft:#f2ece8}
+  .t-read{--cat:#6c7a8c;--cat-soft:#ebeef1}
+  .t-life{--cat:#94855f;--cat-soft:#f1eee6}
+
+  .demo{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:18px;background:var(--card);border:1px solid var(--line);border-radius:13px}
+  .demo + .demo{margin-top:10px}
+  .state-label{font:500 10px var(--mono);letter-spacing:.08em;color:var(--muted);margin-right:2px}
+  .chip{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:600;letter-spacing:.1em;color:var(--cat)}
+  .chip::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--cat)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:38px;padding:0 16px;border:0;border-radius:8px;background:var(--accent);color:#fff;font:600 12.5px var(--sans);cursor:pointer}
+  .btn.ghost{background:transparent;border:1px solid var(--line2);color:var(--ink2)}
+  .pill{font-size:11px;padding:5px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink2)}
+  .pill.on{background:var(--accent-soft,#eceff0);color:#4b5b63;border-color:transparent;font-weight:600}
+  .mini{width:216px;background:#fff;border:1px solid var(--line);border-radius:11px;overflow:hidden}
+  .mini-cover{height:104px;display:flex;flex-direction:column;justify-content:space-between;padding:11px 11px 9px;background:var(--cat-soft)}
+  .mini-cover h4{margin:0;font-size:14px;line-height:1.4;font-weight:600;letter-spacing:-.01em}
+  .mini-cover .cm{font:500 8.5px var(--mono);letter-spacing:.08em;color:var(--cat);opacity:.85}
+  .mini-img{height:104px;background:radial-gradient(120% 90% at 18% 8%,#e3e7e2,transparent 62%),linear-gradient(145deg,#ccd7d0,#9fae9f)}
+  .mini-body{padding:9px 11px 11px}
+  .mini-body p{margin:0;font-size:10.6px;line-height:1.6;color:var(--ink2)}
+  .mini-body .mm{margin-top:7px;font-size:9px;color:var(--muted)}
+  .skel{width:216px;background:#fff;border:1px solid var(--line);border-radius:11px;overflow:hidden}
+  .skel-c{height:104px;background:#f1f0ed}
+  .skel-b{padding:11px;display:flex;flex-direction:column;gap:7px}
+  .skel-b span{height:8px;border-radius:3px;background:#f1f0ed;display:block}
+  .skel-b span:first-child{width:44%}
+  .skel-b span:nth-child(2){width:88%}
+  .skel-b span:last-child{width:62%}
+
+  .spec-list{margin:0;padding:0;list-style:none;counter-reset:s}
+  .spec-list li{position:relative;padding:0 0 13px 29px;font-size:13.2px;color:var(--ink2)}
+  .spec-list li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:1px;width:18px;height:18px;border-radius:5px;background:var(--soft);color:#4b5b63;font:600 10px/18px var(--mono);text-align:center}
+  .spec-list b{color:var(--ink);font-weight:600}
+
+  pre{margin:0;padding:16px;background:#1a1f21;color:#dde3e4;border-radius:12px;overflow-x:auto;font:400 12px/1.75 var(--mono)}
+  pre .c{color:#8b9698}
+  .paths{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:6px}
+  .path{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card)}
+  .path code{background:none;padding:0;font-size:11.5px;color:var(--ink)}
+  .path span{font-size:10.8px;color:var(--muted)}
+
+  .ask{counter-reset:q;margin:0;padding:0;list-style:none}
+  .ask li{position:relative;padding:12px 0 12px 42px;border-bottom:1px dashed var(--line);font-size:13.2px}
+  .ask li:last-child{border-bottom:0}
+  .ask li::before{counter-increment:q;content:"Q" counter(q);position:absolute;left:0;top:13px;font:600 10.5px/1.6 var(--mono);color:var(--accent);letter-spacing:.04em}
+  .ask b{display:block;font-size:13.2px;font-weight:600;margin-bottom:2px}
+  .ask span{color:var(--ink2)}
+
+  footer{margin-top:52px;padding:22px 0 46px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+  footer a{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border:1px solid var(--line2);border-radius:8px;color:var(--ink2);text-decoration:none}
+  footer a:hover{border-color:var(--accent);color:#4b5b63}
+
+  @media (max-width:760px){
+    .top{padding:34px 0 26px}
+    h1{font-size:26px}
+    .sec-sub{display:none}
+    .bp-grid{grid-template-columns:1fr}
+    .bp-frame{height:78px}
+    .num{padding-top:0}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <p class="eyebrow">Design Spec · Homepage · v0.2</p>
+    <h1>随记 · 主页设计说明</h1>
+    <p class="lede">第二版按评审意见重做：中间从单列信息流改成多列卡片流，右栏只留发布入口，左栏收敛为分类与标签。整体降饱和，走灰蓝纸感；封面优先使用正文首图，没有图就用标题本身当封面。</p>
+    <div class="top-meta">
+      <span><b>对应稿</b> <a href="homepage.html">design/homepage.html</a></span>
+      <span><b>日期</b> 2026-12-09</span>
+      <span class="draft">待评审</span>
+      <span><b>占位</b> 文章、日期、编号、配图均为示例</span>
+    </div>
+  </header>
+
+  <section class="sec" id="changelog">
+    <div class="sec-head"><span class="num">00</span><h2>这版改了什么</h2><p class="sec-sub">逐条对应上一轮反馈</p></div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>反馈</th><th>这一版的处理</th></tr></thead>
+        <tbody>
+          <tr><td>左栏去掉归档和那句引言</td><td class="yes">只保留「分类（带计数）」与「标签」，栏目更短，吸顶时不会挤到首屏</td></tr>
+          <tr><td>信息流要多个卡片一行，类似小红书</td><td class="yes">3 列瀑布流，卡片 264 宽、间距 16；高度随封面与文案自然错落</td></tr>
+          <tr><td>右侧个人信息换成发布文章按钮</td><td class="yes">右栏缩到 152，只剩「创作 / 发布文章 / 首图即封面」的提示</td></tr>
+          <tr><td>上方的订阅去掉</td><td class="yes">头部只留品牌、导航、搜索、主题切换</td></tr>
+          <tr><td>导航改为：首页 + 各个分类</td><td class="yes">首页 / 前端开发 / 设计思考 / 读书笔记 / 生活随笔，移动端菜单同构</td></tr>
+          <tr><td>配色更内敛，对比度不用太高</td><td class="yes">石板灰蓝 #5f7078 + 纸灰 #f4f3f1；辅助文字降到 2.9:1，正文仍保持 13.2:1</td></tr>
+          <tr><td>封面用首图，无图用标题占位</td><td class="yes">两种卡片：图片封面卡、标题封面卡（标题即封面，正文不再重复标题）</td></tr>
+          <tr><td>渐进加载</td><td class="yes">滚动到底自动加载，每批 3 篇，先出骨架卡再替换，结束显示「已经到底了」</td></tr>
+          <tr><td>先不做 RSS 与订阅</td><td class="yes">头部、右栏、页脚、说明文档里的订阅与 RSS 全部移除</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec" id="layout">
+    <div class="sec-head"><span class="num">01</span><h2>布局与栅格</h2><p class="sec-sub">1280 视口下的实测尺寸</p></div>
+    <svg class="wire" viewBox="0 0 1280 540" role="img" aria-label="三栏布局示意图：左栏 200，中栏卡片流 824 三列，右栏 152，栏间距 28">
+      <rect width="1280" height="540" fill="#fbfaf7"/>
+      <rect x="0" y="0" width="1280" height="64" fill="#ffffff"/>
+      <path d="M0 64h1280" stroke="#e4e1da"/>
+      <circle cx="35" cy="32" r="11" fill="#26292b"/>
+      <text x="56" y="37" class="wt">随记</text>
+      <text x="112" y="37" class="wm">首页 · 前端开发 · 设计思考 · 读书笔记 · 生活随笔</text>
+      <text x="1256" y="37" class="wm" text-anchor="end">搜索 · 主题</text>
+
+      <text x="24" y="92" class="wm">分类 · 标签 · 200</text>
+      <rect x="24" y="104" width="200" height="28" rx="7" fill="#eceff0"/>
+      <circle cx="40" cy="118" r="2.5" fill="#5f7078"/>
+      <rect x="50" y="114" width="58" height="8" rx="3" fill="#b3bdc0"/>
+      <text x="212" y="122" class="wm" text-anchor="end">48</text>
+      <g>
+        <circle cx="40" cy="148" r="2.5" fill="#5f7a6e"/><rect x="50" y="144" width="46" height="8" rx="3" fill="#dde2e2"/><text x="212" y="152" class="wm" text-anchor="end">21</text>
+        <circle cx="40" cy="176" r="2.5" fill="#a3786a"/><rect x="50" y="172" width="46" height="8" rx="3" fill="#dde2e2"/><text x="212" y="180" class="wm" text-anchor="end">09</text>
+        <circle cx="40" cy="204" r="2.5" fill="#6c7a8c"/><rect x="50" y="200" width="46" height="8" rx="3" fill="#dde2e2"/><text x="212" y="208" class="wm" text-anchor="end">08</text>
+        <circle cx="40" cy="232" r="2.5" fill="#94855f"/><rect x="50" y="228" width="46" height="8" rx="3" fill="#dde2e2"/><text x="212" y="236" class="wm" text-anchor="end">10</text>
+      </g>
+      <path d="M24 262h200" stroke="#e4e1da"/>
+      <text x="24" y="284" class="wm">标签</text>
+      <g fill="#ffffff" stroke="#e4e1da">
+        <rect x="24" y="294" width="52" height="24" rx="6"/>
+        <rect x="82" y="294" width="66" height="24" rx="6"/>
+        <rect x="154" y="294" width="50" height="24" rx="6"/>
+        <rect x="24" y="324" width="44" height="24" rx="6"/>
+        <rect x="74" y="324" width="56" height="24" rx="6"/>
+      </g>
+
+      <text x="252" y="92" class="wm">卡片流 · 824 · 3 列 × 264 · 间距 16</text>
+
+      <g>
+        <rect x="252" y="104" width="264" height="190" rx="10" fill="#ffffff" stroke="#e4e1da"/>
+        <path d="M252 114a10 10 0 0 1 10-10h244a10 10 0 0 1 10 10v86H252Z" fill="#edf1ee"/>
+        <rect x="268" y="136" width="168" height="9" rx="3" fill="#8d9a94"/>
+        <rect x="268" y="152" width="122" height="9" rx="3" fill="#aab5b0"/>
+        <rect x="268" y="218" width="196" height="6" rx="3" fill="#e6e8e6"/>
+        <rect x="268" y="232" width="156" height="6" rx="3" fill="#e6e8e6"/>
+        <rect x="268" y="264" width="46" height="5" rx="2" fill="#e0e3e1"/>
+      </g>
+      <g>
+        <rect x="252" y="310" width="264" height="156" rx="10" fill="#ffffff" stroke="#e4e1da"/>
+        <path d="M252 320a10 10 0 0 1 10-10h244a10 10 0 0 1 10 10v76H252Z" fill="#e4e8ec"/>
+        <rect x="268" y="402" width="196" height="6" rx="3" fill="#e6e8e6"/>
+        <rect x="268" y="416" width="140" height="6" rx="3" fill="#e6e8e6"/>
+        <rect x="268" y="440" width="46" height="5" rx="2" fill="#e0e3e1"/>
+      </g>
+
+      <g>
+        <rect x="532" y="104" width="264" height="164" rx="10" fill="#ffffff" stroke="#e4e1da"/>
+        <path d="M532 114a10 10 0 0 1 10-10h244a10 10 0 0 1 10 10v90H532Z" fill="#dfe4ea"/>
+        <rect x="548" y="212" width="196" height="6" rx="3" fill="#e6e8e6"/>
+        <rect x="548" y="226" width="140" height="6" rx="3" fill="#e6e8e6"/>
+        <rect x="548" y="248" width="46" height="5" rx="2" fill="#e0e3e1"/>
+      </g>
+      <g>
+        <rect x="532" y="284" width="264" height="182" rx="10" fill="#ffffff" stroke="#e4e1da"/>
+        <path d="M532 294a10 10 0 0 1 10-10h244a10 10 0 0 1 10 10v76H532Z" fill="#f2ece8"/>
+        <rect x="548" y="316" width="150" height="9" rx="3" fill="#b6a49c"/>
+        <rect x="548" y="332" width="118" height="9" rx="3" fill="#c9bab2"/>
+        <rect x="548" y="392" width="196" height="6" rx="3" fill="#e6e8e6"/>
+        <rect x="548" y="406" width="150" height="6" rx="3" fill="#e6e8e6"/>
+        <rect x="548" y="430" width="46" height="5" rx="2" fill="#e0e3e1"/>
+      </g>
+
+      <g>
+        <rect x="812" y="104" width="264" height="234" rx="10" fill="#ffffff" stroke="#e4e1da"/>
+        <path d="M812 114a10 10 0 0 1 10-10h244a10 10 0 0 1 10 10v86H812Z" fill="#f1eee6"/>
+        <rect x="828" y="136" width="176" height="9" rx="3" fill="#a3967a"/>
+        <rect x="828" y="152" width="140" height="9" rx="3" fill="#bdb298"/>
+        <rect x="828" y="262" width="196" height="6" rx="3" fill="#e6e8e6"/>
+        <rect x="828" y="276" width="160" height="6" rx="3" fill="#e6e8e6"/>
+        <rect x="828" y="308" width="46" height="5" rx="2" fill="#e0e3e1"/>
+      </g>
+      <g>
+        <rect x="812" y="354" width="264" height="112" rx="10" fill="#ffffff" stroke="#e4e1da"/>
+        <path d="M812 364a10 10 0 0 1 10-10h244a10 10 0 0 1 10 10v52H812Z" fill="#e7ebe6"/>
+        <rect x="828" y="430" width="150" height="6" rx="3" fill="#e6e8e6"/>
+        <rect x="828" y="444" width="46" height="5" rx="2" fill="#e0e3e1"/>
+      </g>
+
+      <text x="1104" y="92" class="wm">发布 · 152</text>
+      <rect x="1104" y="104" width="152" height="132" rx="10" fill="#ffffff" stroke="#e4e1da"/>
+      <rect x="1118" y="120" width="30" height="6" rx="3" fill="#e3e5e5"/>
+      <rect x="1118" y="136" width="124" height="36" rx="8" fill="#5f7078"/>
+      <text x="1180" y="159" class="wm" text-anchor="middle" fill="#ffffff">发布文章</text>
+      <rect x="1118" y="186" width="104" height="5" rx="2" fill="#e9eae8"/>
+      <rect x="1118" y="198" width="78" height="5" rx="2" fill="#e9eae8"/>
+
+      <g stroke="#bcc4c6" stroke-width="1">
+        <path d="M24 500h200M24 496v8M224 496v8"/>
+        <path d="M252 500h824M252 496v8M1076 496v8"/>
+        <path d="M1104 500h152M1104 496v8M1256 496v8"/>
+      </g>
+      <text x="124" y="524" class="wm" text-anchor="middle">200</text>
+      <text x="238" y="524" class="wm" text-anchor="middle">28</text>
+      <text x="664" y="524" class="wm" text-anchor="middle">824</text>
+      <text x="1090" y="524" class="wm" text-anchor="middle">28</text>
+      <text x="1180" y="524" class="wm" text-anchor="middle">152</text>
+    </svg>
+    <div class="legend"><span><b>内容最大宽</b> 1280</span><span><b>页面左右</b> 24</span><span><b>栏间距</b> 28</span><span><b>卡片</b> 264 / 3 列</span><span><b>卡片间距</b> 16</span></div>
+    <p class="note" style="margin-top:14px">中栏吃掉剩余宽度，左右两栏固定。这样屏宽变化时只有卡片列数跟着变，分类与发布入口的位置保持稳定；右栏只放一个按钮，所以压到 152 就够，把宽度让给内容。</p>
+  </section>
+
+  <section class="sec" id="breakpoints">
+    <div class="sec-head"><span class="num">02</span><h2>断点</h2><p class="sec-sub">列数随容器宽度变，操作入口跟着走</p></div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>容器宽度</th><th>布局</th><th>变化</th></tr></thead>
+        <tbody>
+          <tr><td><b>≥ 1180</b></td><td>200 / 1fr / 152</td><td>3 列卡片；右栏发布按钮吸顶</td></tr>
+          <tr><td><b>907 – 1179</b></td><td>200 / 1fr</td><td>右栏隐藏，发布按钮移入卡片流头部；仍是 3 列</td></tr>
+          <tr><td><b>621 – 906</b></td><td>单栏</td><td>分类变成一行横向胶囊；导航收进菜单；3 列</td></tr>
+          <tr><td><b>≤ 759</b></td><td>单栏</td><td>卡片降到 2 列</td></tr>
+          <tr><td><b>≤ 620</b></td><td>单栏</td><td>内边距 16、封面变矮、发布入口变图标；≤520 起隐藏摘要，只留封面与标题</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="bp-grid">
+      <figure class="bp hi"><div class="bp-frame"><span style="flex:200"></span><span style="flex:824;background:#fff"></span><span class="c3" style="flex:152"></span></div><figcaption>桌面 · 200 / 824 / 152</figcaption></figure>
+      <figure class="bp"><div class="bp-frame"><span style="flex:200"></span><span style="flex:750;background:#fff"></span></div><figcaption>平板 1024 · 200 / 750，右栏收起</figcaption></figure>
+      <figure class="bp"><div class="bp-frame"><span style="flex:1;background:#fff"></span></div><figcaption>手机 · 390，2 列</figcaption></figure>
+    </div>
+    <p class="note" style="margin-top:14px">原型用 <code>container-type: inline-size</code> 包住整页，断点写成 <code>@container stage</code>，所以稿子里的「桌面 / 平板 / 手机」按钮是真的在改布局。正式开发换成媒体查询即可，数值不变。</p>
+  </section>
+
+  <section class="sec" id="color">
+    <div class="sec-head"><span class="num">03</span><h2>色彩</h2><p class="sec-sub">降饱和的纸灰 + 石板灰蓝</p></div>
+    <div class="sw-grid">
+      <div class="sw"><div class="sw-chip" style="background:#f4f3f1"></div><div class="sw-meta"><b>纸灰 · 页面底</b><code>#f4f3f1</code></div></div>
+      <div class="sw"><div class="sw-chip" style="background:#ffffff"></div><div class="sw-meta"><b>卡片</b><code>#ffffff</code></div></div>
+      <div class="sw"><div class="sw-chip" style="background:#26292b"></div><div class="sw-meta"><b>正文</b><code>#26292b</code></div></div>
+      <div class="sw"><div class="sw-chip" style="background:#52575a"></div><div class="sw-meta"><b>次要文字</b><code>#52575a</code></div></div>
+      <div class="sw"><div class="sw-chip" style="background:#8d9193"></div><div class="sw-meta"><b>辅助文字</b><code>#8d9193</code></div></div>
+      <div class="sw"><div class="sw-chip" style="background:#5f7078"></div><div class="sw-meta"><b>强调 · 石板灰蓝</b><code>#5f7078</code></div></div>
+    </div>
+    <div class="dark-panel">
+      <p class="cap">深色 / data-theme="dark"</p>
+      <div class="sw-grid">
+        <div class="sw"><div class="sw-chip" style="background:#141617"></div><div class="sw-meta"><b>页面底</b><code>#141617</code></div></div>
+        <div class="sw"><div class="sw-chip" style="background:#1b1e1f"></div><div class="sw-meta"><b>卡片</b><code>#1b1e1f</code></div></div>
+        <div class="sw"><div class="sw-chip" style="background:#e6e7e5"></div><div class="sw-meta"><b>正文</b><code>#e6e7e5</code></div></div>
+        <div class="sw"><div class="sw-chip" style="background:#b0b4b4"></div><div class="sw-meta"><b>次要文字</b><code>#b0b4b4</code></div></div>
+        <div class="sw"><div class="sw-chip" style="background:#82878a"></div><div class="sw-meta"><b>辅助文字</b><code>#82878a</code></div></div>
+        <div class="sw"><div class="sw-chip" style="background:#93a6ae"></div><div class="sw-meta"><b>强调色</b><code>#93a6ae</code></div></div>
+      </div>
+    </div>
+    <h3>分类身份色（只用在小圆点与标签上）</h3>
+    <div class="cat-row">
+      <div class="cat-s t-code"><b>前端开发</b><code>#5f7a6e / #edf1ee</code></div>
+      <div class="cat-s t-design"><b>设计思考</b><code>#a3786a / #f2ece8</code></div>
+      <div class="cat-s t-read"><b>读书笔记</b><code>#6c7a8c / #ebeef1</code></div>
+      <div class="cat-s t-life"><b>生活随笔</b><code>#94855f / #f1eee6</code></div>
+    </div>
+    <h3>对比度实测</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>组合</th><th>比值</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>正文 / 纸灰</td><td><b>13.2 : 1</b></td><td>标题与正文，保持清晰</td></tr>
+          <tr><td>次要文字 / 纸灰</td><td><b>6.6 : 1</b></td><td>摘要、导航</td></tr>
+          <tr><td>辅助文字 / 纸灰</td><td><b>2.9 : 1</b></td><td>日期、编号；按"对比度不用太高"刻意压低</td></tr>
+          <tr><td>白字 / 石板灰蓝按钮</td><td><b>5.2 : 1</b></td><td>发布按钮</td></tr>
+          <tr><td>分类标签 / 分类底色</td><td><b>3.1 – 4.1 : 1</b></td><td>10px 小标签，属于弱提示</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note" style="margin-top:12px">这套配色的取向是"退后一步"：正文仍然清楚，辅助信息故意变淡，让封面和标题先被看到。深色模式同理，辅助文字 4.6:1，比浅色略高，避免暗底上糊成一片。</p>
+  </section>
+
+  <section class="sec" id="type">
+    <div class="sec-head"><span class="num">04</span><h2>字阶与间距</h2><p class="sec-sub">卡片小，层级就要更克制</p></div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>角色</th><th>字号 / 行高</th><th>字重</th><th>备注</th></tr></thead>
+        <tbody>
+          <tr><td>站点名</td><td>15.5 / 1.15</td><td>650</td><td>配 9px 全大写副标</td></tr>
+          <tr><td>栏目标题</td><td>20 / 1.3</td><td>650</td><td>「最新文章」</td></tr>
+          <tr><td>标题封面</td><td>18 / 1.44</td><td>650</td><td>移动端 16；标题即封面，正文不再重复</td></tr>
+          <tr><td>图片卡标题</td><td>14.6 / 1.46</td><td>600</td><td>移动端 13.8</td></tr>
+          <tr><td>摘要</td><td>12 / 1.66</td><td>400</td><td>两行截断；≤520 隐藏</td></tr>
+          <tr><td>元信息</td><td>10.4 / 1.6</td><td>400</td><td>日期 · 时长</td></tr>
+          <tr><td>编号 / 分类标签</td><td>10 / 1</td><td>600</td><td>字距 .08–.1em，等宽</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="legend" style="margin-top:14px">
+      <span><b>圆角</b> 卡片 13 / 封面 0（随卡片裁切）/ 控件 8–9</span>
+      <span><b>阴影</b> 静止 0 1px 2px + 0 6px 16px -10px</span>
+      <span><b>悬停</b> 上浮 2px，配图放大 1.03</span>
+    </div>
+  </section>
+
+  <section class="sec" id="components">
+    <div class="sec-head"><span class="num">05</span><h2>卡片与组件</h2><p class="sec-sub">封面决定卡片的第一印象</p></div>
+    <div class="demo" style="gap:14px">
+      <div class="mini t-code">
+        <div class="mini-cover"><h4>用容器查询重做一个三年没动过的后台</h4><span class="cm">NO.48 / 12 MIN</span></div>
+        <div class="mini-body"><p class="mm">12月3日 · 12 分钟</p></div>
+      </div>
+      <div class="mini t-read">
+        <div class="mini-img"></div>
+        <div class="mini-body">
+          <span class="chip">读书笔记</span>
+          <p style="margin-top:6px;font-weight:600;color:var(--ink)">《设计中的设计》：把「无」做成一种设计</p>
+          <div class="mm">11月21日 · 6 分钟</div>
+        </div>
+      </div>
+      <span class="state-label">标题封面 / 图片封面</span>
+    </div>
+    <div class="demo">
+      <span class="state-label">分类标签</span>
+      <span class="chip t-code" style="color:#5f7a6e">前端开发</span>
+      <span class="chip t-design" style="color:#a3786a">设计思考</span>
+      <span class="chip t-read" style="color:#6c7a8c">读书笔记</span>
+      <span class="chip t-life" style="color:#94855f">生活随笔</span>
+      <span class="state-label" style="margin-left:10px">排序</span>
+      <span class="pill on">最新</span><span class="pill">最热</span>
+      <button class="btn" type="button" style="height:34px;font-size:12px">＋ 发布文章</button>
+    </div>
+    <div class="demo">
+      <span class="state-label">加载中</span>
+      <div class="skel"><div class="skel-c"></div><div class="skel-b"><span></span><span></span><span></span></div></div>
+      <span class="state-label">骨架卡：封面占位 + 三行文字占位</span>
+    </div>
+    <ul class="spec-list" style="margin-top:18px">
+      <li><b>标题封面</b>用分类色 6–8% 的底色，标题放在顶部，编号与阅读时长贴在底部；右下角一枚 16% 透明度的圆环做质感，不加图也不显空。</li>
+      <li><b>图片封面</b>取正文第一张图，4:3 裁切；没有图才走标题封面，两条路径同一个卡片骨架，高度可以不同。</li>
+      <li><b>分类标签</b>只有 5px 圆点 + 10px 文字，没有底色块，保证卡片上不会出现第二种彩色面积。</li>
+      <li><b>发布按钮</b>是整页唯一的高对比实心块；在 907–1179 之间缩成头部工具区按钮，手机上只留「＋」。</li>
+    </ul>
+  </section>
+
+  <section class="sec" id="motion">
+    <div class="sec-head"><span class="num">06</span><h2>瀑布流与渐进加载</h2><p class="sec-sub">原型里已经能跑</p></div>
+    <ul class="spec-list">
+      <li><b>瀑布流</b>：CSS Grid + <code>grid-auto-rows: 4px</code>，每张卡量完高度后写成 <code>span N</code>；字体加载完成、窗口缩放、切换视图后都重算。DOM 顺序仍是时间倒序，键盘 Tab 也按时间走。</li>
+      <li><b>渐进加载</b>：哨兵元素 + <code>IntersectionObserver</code>（提前 240px 触发），每批 3 篇；先插入骨架卡，520ms 后替换为真实卡片，避免"点了没反应"。</li>
+      <li><b>结束状态</b>：示例数据共 12 篇，加载完显示「已经到底了」，同时断开观察器，不会重复请求。</li>
+      <li><b>降级</b>：正式站保留分页链接作为无 JS 兜底；首屏 6 张卡（2 行）在服务端直出，不依赖脚本。</li>
+      <li><b>动效</b>：卡片悬停上浮 2px、配图放大 1.03；骨架屏有微光扫过；<code>prefers-reduced-motion</code> 下全部关闭。</li>
+    </ul>
+    <p class="note" style="margin-top:6px">注意：Grid span 的瀑布流会把每张卡的高度向上取整到 4px 行高，卡片之间的实际间距会在 16–19px 之间浮动，这是这套方案的天生代价；原型里看起来仍然是均匀的。</p>
+  </section>
+
+  <section class="sec" id="build">
+    <div class="sec-head"><span class="num">07</span><h2>前端落地建议</h2><p class="sec-sub">最小可行方案</p></div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>决策</th><th>选择</th><th>理由</th></tr></thead>
+        <tbody>
+          <tr><td>框架</td><td><b>Astro + MDX</b></td><td>内容站默认零 JS；文章即 Markdown</td></tr>
+          <tr><td>样式</td><td><b>原生 CSS + 自定义属性</b></td><td>主题只换一组变量；卡片样式集中在一个组件里</td></tr>
+          <tr><td>封面</td><td><b>正文首图 → 标题封面</b></td><td>构建期取 MDX 第一张图；取不到就渲染 TitleCover，不发额外请求</td></tr>
+          <tr><td>瀑布流</td><td><b>Grid span 方案</b></td><td>无第三方依赖、顺序不乱；后续要更精确可换成熟 masonry 库</td></tr>
+          <tr><td>渐进加载</td><td><b>静态分页 + 前端拼接</b></td><td>每页 6 篇，滚动时取下一页并插入；保留 <code>/page/2</code> 直链</td></tr>
+          <tr><td>发布入口</td><td><b>登录后可见</b></td><td>未登录隐藏按钮；首版可先指向 <code>/admin</code> 占位</td></tr>
+          <tr><td>RSS / 订阅</td><td><b>暂不做</b></td><td>按本轮要求移除，后续要加也不影响现有结构</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>内容模型</h3>
+    <pre>title: 用容器查询重做一个三年没动过的后台
+date: 2026-12-03
+category: frontend        <span class="c"># 映射到顶部导航与左栏分类</span>
+tags: [CSS, 容器查询]
+summary: 老后台最难的从来不是样式，而是没人敢动……
+cover: /images/posts/container-query.jpg   <span class="c"># 可选：不填则取正文首图</span>
+pinned: false</pre>
+    <h3>路由</h3>
+    <div class="paths">
+      <div class="path"><code>/</code><span>主页卡片流（本稿）</span></div>
+      <div class="path"><code>/posts/[slug]</code><span>文章详情</span></div>
+      <div class="path"><code>/category/[slug]</code><span>分类列表，复用卡片</span></div>
+      <div class="path"><code>/admin</code><span>发布入口（需登录）</span></div>
+      <div class="path"><code>/page/[n]</code><span>渐进加载的降级分页</span></div>
+    </div>
+    <h3>验收标准</h3>
+    <ul class="spec-list">
+      <li><b>布局</b>：1440 / 1280 / 1024 / 390 四档无横向滚动；≥1180 三栏、≤759 两列。</li>
+      <li><b>加载</b>：首屏 6 张卡服务端直出；滚动到底两批内加载完示例数据，骨架不跳版。</li>
+      <li><b>内容</b>：真实文章替换示例；无图文章必须能自动生成标题封面。</li>
+      <li><b>性能</b>：首屏 JS（含瀑布流与加载）&lt; 8KB；封面图强制 4:3 裁切并懒加载。</li>
+    </ul>
+  </section>
+
+  <section class="sec" id="open">
+    <div class="sec-head"><span class="num">08</span><h2>还需要你定的几件事</h2><p class="sec-sub">定了就可以开工</p></div>
+    <ol class="ask">
+      <li><b>发布按钮的落点</b><span>点进去是登录后的编辑器，还是先跳一个占位页？未登录时按钮隐藏还是提示登录？</span></li>
+      <li><b>配色是否到位</b><span>现在是石板灰蓝 + 纸灰，整体偏冷。要更暖一点（偏米灰），还是再冷一点？</span></li>
+      <li><b>无图文章的标题封面</b><span>本稿把标题直接做成封面。你是接受这种"文字海报"，还是希望每篇都配图？</span></li>
+      <li><b>分类的重复</b><span>顶部导航和左栏都列了分类。左栏保留计数（21 / 9 / 8 / 10）方便筛选，要不要保留？</span></li>
+      <li><b>加载节奏</b><span>每批 3 篇、骨架 520ms，是偏保守的节奏。想更快可以 6 篇一批，或去掉骨架直接插入。</span></li>
+    </ol>
+  </section>
+
+  <footer>
+    <span>随记 · 主页设计说明 v0.2 · 2026-12-09</span>
+    <a href="homepage.html">打开主页设计稿 →</a>
+  </footer>
+
+</div>
+</body>
+</html>
