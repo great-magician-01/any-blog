@@ -34,6 +34,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool) *gin.Engine {
 	secured := api.Group("")
 	secured.Use(authSvc.RequireAuth())
 	secured.GET("/auth/me", authHandler.Me)
+	secured.PATCH("/auth/me", authHandler.UpdateMe)
 	secured.POST("/auth/logout", authHandler.Logout)
 
 	secured.GET("/posts", postHandler.List)

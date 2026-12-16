@@ -11,7 +11,7 @@
 
 ## 功能
 
-- 登录 / 登出，无注册入口，首个账号由 CLI 写入
+- 登录 / 登出，无注册入口；首次启动自动创建 admin，网页可修改显示名称
 - 首页卡片流：3 列瀑布流、渐进加载、有图取首图、无图用标题封面
 - 分类、标签、搜索（标题 + 摘要）、草稿箱
 - 文章详情：GFM 表格、任务列表、代码块、KaTeX 公式、白名单 iframe
@@ -25,7 +25,7 @@ cmd/server        后端入口
 cmd/user          创建/重置用户
 internal/config   环境变量
 internal/db       连接池与迁移
-internal/auth     登录、会话、鉴权中间件
+internal/auth     管理员初始化、登录、会话与账号设置
 internal/posts    文章、分类、标签、搜索、预览
 internal/uploads  图片上传与受保护的静态访问
 migrations        SQL 迁移（embed）
@@ -36,31 +36,27 @@ design            设计稿与说明
 ## 本地开发
 
 1. 准备 .env（参考 .env.example），至少填好 DB_HOST / DB_USER / DB_NAME / DB_PASSWORD / DB_SCHEMA。
-2. 创建账号：
-
-~~~
-go run ./cmd/user -u admin
-~~~
-
-终端会打印一次随机初始密码；之后可用 -p 重置：
-
-~~~
-go run ./cmd/user -u admin -p '你的新密码'
-~~~
-
-3. 启动后端（读 .env，默认 16890）：
+2. 启动后端（读 .env，默认 16890）：
 
 ~~~
 go run ./cmd/server
 ~~~
 
-4. 启动前端（5173，/api 与 /uploads 代理到 16890）：
+数据库中不存在 `admin` 时，启动流程会自动创建该账号，并在控制台打印一次包含字母、数字和标点的 20 位随机初始密码。已有 `admin` 时不会修改账号，也不会重复打印密码。
+
+3. 启动前端（5173，/api 与 /uploads 代理到 16890）：
 
 ~~~
 cd web && npm install && npm run dev
 ~~~
 
-打开 http://127.0.0.1:5173 登录即可。
+打开 http://127.0.0.1:5173，使用初始账号和密码登录。登录后点击页头的显示名称可打开账号设置并修改名称；没有注册入口。
+
+如需通过 CLI 重置密码：
+
+~~~
+go run ./cmd/user -u admin -p '你的新密码'
+~~~
 
 ## 构建与部署
 
@@ -101,7 +97,7 @@ docker run -d --name any-blog \
 
 - 迁移在启动时自动执行，表建在 DB_SCHEMA 下；分类会种子写入四个。
 - 主要接口（除登录与健康检查外都需要登录）：
-  - POST /api/auth/login、POST /api/auth/logout、GET /api/auth/me
+  - POST /api/auth/login、POST /api/auth/logout、GET/PATCH /api/auth/me
   - GET/POST /api/posts、GET /api/posts/:slug、PUT/DELETE /api/posts/:id
   - GET /api/categories、GET /api/tags、POST /api/preview
   - POST /api/uploads、GET /uploads/*（受保护）

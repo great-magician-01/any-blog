@@ -8,7 +8,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -20,6 +22,7 @@ const CookieName = "suiji_session"
 
 var (
 	ErrInvalidCredentials = errors.New("invalid credentials")
+	ErrInvalidDisplayName = errors.New("invalid display name")
 	ErrUnauthorized       = errors.New("unauthorized")
 )
 
@@ -73,6 +76,30 @@ func (s *Service) Login(ctx context.Context, w http.ResponseWriter, username, pa
 	}
 	s.setCookie(w, token, int(s.ttl.Seconds()))
 	return &u, nil
+}
+
+func (s *Service) UpdateDisplayName(ctx context.Context, userID int64, displayName string) (*User, error) {
+	displayName, err := normalizeDisplayName(displayName)
+	if err != nil {
+		return nil, err
+	}
+	var u User
+	err = s.pool.QueryRow(ctx,
+		`UPDATE users SET display_name = $1 WHERE id = $2 RETURNING id, username, display_name`,
+		displayName, userID,
+	).Scan(&u.ID, &u.Username, &u.DisplayName)
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+func normalizeDisplayName(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" || utf8.RuneCountInString(value) > 50 {
+		return "", ErrInvalidDisplayName
+	}
+	return value, nil
 }
 
 func (s *Service) Logout(ctx context.Context, w http.ResponseWriter, token string) {

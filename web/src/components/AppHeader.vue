@@ -3,7 +3,9 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useThemeStore } from '../stores/theme'
 import { useMetaStore } from '../stores/meta'
+import { NButton, NInput, NModal, useMessage } from 'naive-ui'
 import { useAuthStore } from '../stores/auth'
+import { errorMessage } from '../api/client'
 
 const theme = useThemeStore()
 const meta = useMetaStore()
@@ -13,8 +15,13 @@ const route = useRoute()
 
 const menuOpen = ref(false)
 const keyword = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const profileOpen = ref(false)
+const displayName = ref('')
+const profileSaving = ref(false)
+const message = useMessage()
 
 const isHome = computed(() => route.name === 'home')
+const accountName = computed(() => auth.user?.display_name || auth.user?.username || '账号')
 const currentCategory = computed(() =>
   route.name === 'category' ? String(route.params.slug) : '',
 )
@@ -30,7 +37,36 @@ function submitSearch() {
   router.push({ name: 'search', query: { q } })
 }
 
+function openProfile() {
+  menuOpen.value = false
+  displayName.value = auth.user?.display_name || ''
+  profileOpen.value = true
+}
+
+function countDisplayNameCharacters(value: string) {
+  return Array.from(value).length
+}
+
+async function saveDisplayName() {
+  const name = displayName.value.trim()
+  if (!name || countDisplayNameCharacters(name) > 50) {
+    message.warning('显示名称需为 1～50 个字符')
+    return
+  }
+  profileSaving.value = true
+  try {
+    await auth.updateDisplayName(name)
+    profileOpen.value = false
+    message.success('显示名称已更新')
+  } catch (error) {
+    message.error(errorMessage(error, '修改显示名称失败'))
+  } finally {
+    profileSaving.value = false
+  }
+}
+
 async function logout() {
+  profileOpen.value = false
   menuOpen.value = false
   await auth.logout()
   router.replace({ name: 'login' })
@@ -95,6 +131,18 @@ async function logout() {
 
         <button
           type="button"
+          class="hidden h-[34px] max-w-[180px] items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-[12px] text-ink-2 transition hover:border-line hover:bg-surface hover:text-ink lg:flex"
+          title="修改显示名称"
+          @click="openProfile"
+        >
+          <svg class="flex-none" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="8" r="3.5" /><path d="M5 20c.7-4 3.1-6 7-6s6.3 2 7 6" />
+          </svg>
+          <span class="truncate">{{ accountName }}</span>
+        </button>
+
+        <button
+          type="button"
           class="hidden h-[34px] items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-[12px] text-ink-2 transition hover:border-line hover:bg-surface hover:text-ink lg:flex"
           @click="logout"
         >
@@ -139,7 +187,43 @@ async function logout() {
           @click="menuOpen = false"
         >{{ category.name }}</RouterLink>
       </div>
-      <button type="button" class="mt-3 text-[12px] text-muted" @click="logout">退出登录</button>
+      <div class="mt-3 flex items-center gap-4">
+        <button type="button" class="max-w-[220px] truncate text-[12px] text-muted" @click="openProfile">账号设置（{{ accountName }}）</button>
+        <button type="button" class="text-[12px] text-muted" @click="logout">退出登录</button>
+      </div>
     </div>
   </header>
+
+  <NModal
+    v-model:show="profileOpen"
+    preset="card"
+    title="账号设置"
+    :style="{ width: '400px', maxWidth: '92vw' }"
+    :closable="!profileSaving"
+    :mask-closable="!profileSaving"
+    :close-on-esc="!profileSaving"
+  >
+    <form class="space-y-5" @submit.prevent="saveDisplayName">
+      <label class="block">
+        <span class="mb-2 block text-[13px] text-ink-2">用户名</span>
+        <NInput :value="auth.user?.username" disabled />
+      </label>
+      <label class="block">
+        <span class="mb-2 block text-[13px] text-ink-2">显示名称</span>
+        <NInput
+          v-model:value="displayName"
+          placeholder="请输入显示名称"
+          maxlength="50"
+          :count-graphemes="countDisplayNameCharacters"
+          show-count
+          autofocus
+          :disabled="profileSaving"
+        />
+      </label>
+      <div class="flex justify-end gap-2">
+        <NButton :disabled="profileSaving" @click="profileOpen = false">取消</NButton>
+        <NButton attr-type="submit" type="primary" :loading="profileSaving">保存</NButton>
+      </div>
+    </form>
+  </NModal>
 </template>

@@ -59,7 +59,7 @@ async function submit() {
       </form>
 
       <p class="mt-4 text-[10.5px] leading-relaxed text-muted">
-        没有注册入口，账号由管理员初始化。
+        没有注册入口，首次启动会自动创建管理员账号。
       </p>
     </div>
   </div>

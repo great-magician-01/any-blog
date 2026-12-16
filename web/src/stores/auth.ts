@@ -25,6 +25,12 @@ export const useAuthStore = defineStore('auth', () => {
     return data
   }
 
+  async function updateDisplayName(displayName: string) {
+    const { data } = await api.patch<AuthUser>('/auth/me', { display_name: displayName.trim() })
+    user.value = data
+    return data
+  }
+
   async function logout() {
     try {
       await api.post('/auth/logout')
@@ -33,5 +39,5 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { user, ready, fetchMe, login, logout }
+  return { user, ready, fetchMe, login, logout, updateDisplayName }
 })

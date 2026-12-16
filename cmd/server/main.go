@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/great-magician-01/any-blog/internal/auth"
 	"github.com/great-magician-01/any-blog/internal/config"
 	"github.com/great-magician-01/any-blog/internal/db"
 	"github.com/great-magician-01/any-blog/internal/httpapi"
@@ -32,6 +33,14 @@ func main() {
 
 	if err := db.Migrate(ctx, cfg.DB.MigrationDSN()); err != nil {
 		log.Fatalf("数据库迁移失败: %v", err)
+	}
+
+	password, created, err := auth.EnsureInitialAdmin(ctx, pool)
+	if err != nil {
+		log.Fatalf("管理员初始化失败: %v", err)
+	}
+	if created {
+		log.Printf("首次启动已初始化管理员\n账号: %s\n密码: %s\n请妥善保存；该密码只在本次创建时显示", auth.InitialAdminUsername, password)
 	}
 
 	srv := &http.Server{
