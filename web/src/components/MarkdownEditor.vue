@@ -35,22 +35,38 @@ function wrap(before: string, after = before, fallback = '文本') {
   })
 }
 
-function insertAtCursor(text: string) {
+function insertAtCursor(text: string, position?: number) {
   const el = textarea.value
-  const start = el ? el.selectionStart : props.modelValue.length
+  const start = position ?? (el ? el.selectionStart : props.modelValue.length)
   const next = props.modelValue.slice(0, start) + text + props.modelValue.slice(start)
   update(next)
+}
+
+async function insertImages(files: File[], position?: number) {
+  const images: string[] = []
+  for (const file of files) {
+    try {
+      const url = await uploadImage(file)
+      images.push('![' + file.name.replace(/\.[^.]+$/, '') + '](' + url + ')')
+    } catch (error) {
+      message.error(errorMessage(error, '图片上传失败'))
+    }
+  }
+  if (images.length) insertAtCursor(images.join('\n\n'), position)
 }
 
 async function chooseImage() {
   const file = await pickFile()
   if (!file) return
-  try {
-    const url = await uploadImage(file)
-    insertAtCursor('![' + file.name.replace(/\.[^.]+$/, '') + '](' + url + ')')
-  } catch (error) {
-    message.error(errorMessage(error, '图片上传失败'))
-  }
+  await insertImages([file])
+}
+
+function handlePaste(event: ClipboardEvent) {
+  const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
+  if (!files.length) return
+  event.preventDefault()
+  const position = textarea.value?.selectionStart ?? props.modelValue.length
+  void insertImages(files, position)
 }
 
 async function loadPreview() {
@@ -107,6 +123,7 @@ watch(
         spellcheck="false"
         class="min-h-[380px] w-full resize-y bg-transparent px-4 py-3 font-mono text-[13px] leading-7 text-ink outline-none placeholder:text-muted md:min-h-[440px]"
         @input="update(($event.target as HTMLTextAreaElement).value)"
+        @paste="handlePaste"
       />
       <div v-show="previewing" class="max-h-[640px] overflow-y-auto px-4 py-3 md:border-l md:border-line">
         <p v-if="previewLoading" class="text-[11px] text-muted">正在渲染…</p>
