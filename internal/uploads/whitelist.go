@@ -103,8 +103,8 @@ var registry = []entry{
 	{Ext: "mov", Mime: "video/quicktime", Kind: KindVideo, MaxSize: maxVideoSize, Prefix: "video/"},
 	// 文档与压缩包
 	{Ext: "pdf", Mime: "application/pdf", Kind: KindFile, MaxSize: maxFileSize, ExactMimes: []string{"application/pdf"}},
-	{Ext: "txt", Mime: "text/plain; charset=utf-8", Kind: KindFile, MaxSize: maxFileSize, Prefix: "text/", AllowEmpty: true},
-	{Ext: "md", Mime: "text/markdown; charset=utf-8", Kind: KindFile, MaxSize: maxFileSize, Prefix: "text/", AllowEmpty: true},
+	{Ext: "txt", Mime: "text/plain; charset=utf-8", Kind: KindFile, MaxSize: maxFileSize, ExactMimes: []string{"text/plain"}, AllowEmpty: true},
+	{Ext: "md", Mime: "text/markdown; charset=utf-8", Kind: KindFile, MaxSize: maxFileSize, ExactMimes: []string{"text/plain", "text/markdown"}, AllowEmpty: true},
 	{Ext: "doc", Mime: "application/msword", Kind: KindFile, MaxSize: maxFileSize, ExactMimes: []string{"application/msword"}},
 	{Ext: "docx", Mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Kind: KindFile, MaxSize: maxFileSize, ExactMimes: []string{"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}},
 	{Ext: "xls", Mime: "application/vnd.ms-excel", Kind: KindFile, MaxSize: maxFileSize, ExactMimes: []string{"application/vnd.ms-excel"}},
@@ -222,6 +222,17 @@ func mimeForExt(ext string) (string, bool) {
 	for _, e := range registry {
 		if e.Ext == normalized {
 			return e.Mime, true
+		}
+	}
+	return "", false
+}
+
+// kindForExt 按内置表返回扩展名对应的附件分类。
+func kindForExt(ext string) (Kind, bool) {
+	normalized := NormalizeExt(ext)
+	for _, e := range registry {
+		if e.Ext == normalized {
+			return e.Kind, true
 		}
 	}
 	return "", false

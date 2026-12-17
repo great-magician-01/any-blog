@@ -288,3 +288,41 @@ func TestServeUsesRegistryMimeEvenWhenWhitelistNarrowed(t *testing.T) {
 		t.Fatalf("Content-Type = %q, want video/mp4", ct)
 	}
 }
+
+func TestServeHardensHeadersAndAttachments(t *testing.T) {
+	dir := t.TempDir()
+	r := newTestServer(t, dir, &fakeDB{}, nil)
+
+	pdf := []byte("%PDF-1.7\n1 0 obj\n")
+	rec := doUpload(t, r, "doc.pdf", pdf)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("upload pdf failed: %d %s", rec.Code, rec.Body.String())
+	}
+	url := decodeBody(t, rec)["url"].(string)
+	served := httptest.NewRecorder()
+	r.ServeHTTP(served, httptest.NewRequest(http.MethodGet, url, nil))
+	if served.Code != http.StatusOK {
+		t.Fatalf("serve pdf status = %d", served.Code)
+	}
+	if cd := served.Header().Get("Content-Disposition"); !strings.HasPrefix(cd, "attachment;") {
+		t.Fatalf("document should download as attachment, Content-Disposition = %q", cd)
+	}
+	if csp := served.Header().Get("Content-Security-Policy"); csp != "default-src 'none'; sandbox" {
+		t.Fatalf("upload CSP = %q", csp)
+	}
+	if served.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("missing nosniff: %v", served.Header())
+	}
+
+	mp3 := append([]byte("ID3\x04\x00\x00\x00\x00\x00\x00"), bytes.Repeat([]byte{0x55}, 64)...)
+	rec = doUpload(t, r, "song.mp3", mp3)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("upload mp3 failed: %d %s", rec.Code, rec.Body.String())
+	}
+	mp3URL := decodeBody(t, rec)["url"].(string)
+	served = httptest.NewRecorder()
+	r.ServeHTTP(served, httptest.NewRequest(http.MethodGet, mp3URL, nil))
+	if cd := served.Header().Get("Content-Disposition"); cd != "" {
+		t.Fatalf("media should stay inline, Content-Disposition = %q", cd)
+	}
+}

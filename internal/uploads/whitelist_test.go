@@ -99,6 +99,8 @@ func TestValidateDetectedTypes(t *testing.T) {
 		{name: "txt", ext: "txt", data: []byte("hello world\n"), wantKind: KindFile},
 		{name: "md", ext: "md", data: []byte("# 标题\n\n一段中文正文。\n"), wantKind: KindFile},
 		{name: "empty txt", ext: "txt", data: nil, wantKind: KindFile},
+		{name: "html disguised as txt", ext: "txt", data: []byte("<!doctype html><html><body>x</body></html>"), wantErr: ErrTypeMismatch},
+		{name: "html disguised as md", ext: "md", data: []byte("<!doctype html><html><body>x</body></html>"), wantErr: ErrTypeMismatch},
 		{name: "mp3", ext: "mp3", data: []byte("ID3\x04\x00\x00\x00\x00\x00\x00"), wantKind: KindAudio},
 		{name: "wav", ext: "wav", data: []byte("RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00"), wantKind: KindAudio},
 		{name: "ogg", ext: "ogg", data: ogg, wantKind: KindAudio},

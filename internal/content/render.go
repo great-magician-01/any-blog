@@ -35,7 +35,10 @@ var (
 	iframeSrcPattern = regexp.MustCompile(`^https://(www\.youtube\.com/embed/|player\.bilibili\.com/player\.html|player\.vimeo\.com/video/)`)
 	slugPattern      = regexp.MustCompile(`[^a-z0-9]+`)
 	multiDash        = regexp.MustCompile(`-+`)
+	iframeTag        = regexp.MustCompile(`(?i)<iframe\b`)
 )
+
+const iframeSandbox = `sandbox="allow-scripts allow-same-origin allow-presentation"`
 
 func newSanitizer() *bluemonday.Policy {
 	p := bluemonday.NewPolicy()
@@ -51,12 +54,13 @@ func newSanitizer() *bluemonday.Policy {
 		"audio", "video", "source",
 	)
 
-	p.AllowAttrs("href", "title", "target", "rel").OnElements("a")
+	p.AllowAttrs("href", "title", "target").OnElements("a")
 	p.AllowAttrs("src", "alt", "title", "width", "height", "loading").OnElements("img")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^language-[a-zA-Z0-9_+-]+$`)).OnElements("code")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^(task-list|contains-task-list)$`)).OnElements("ul")
 	p.AllowAttrs("class").Matching(regexp.MustCompile(`^task-list-item$`)).OnElements("li")
-	p.AllowAttrs("type", "checked", "disabled").OnElements("input")
+	p.AllowAttrs("type").Matching(regexp.MustCompile(`^checkbox$`)).OnElements("input")
+	p.AllowAttrs("checked", "disabled").OnElements("input")
 	p.AllowAttrs("colspan", "rowspan", "align").OnElements("th", "td")
 	p.AllowAttrs("data-type", "data-checked").OnElements("ul", "li")
 
@@ -70,8 +74,9 @@ func newSanitizer() *bluemonday.Policy {
 	p.AllowAttrs("src", "controls", "loop", "muted", "title").OnElements("audio")
 	p.AllowAttrs("src", "type").OnElements("source")
 
-	p.RequireNoFollowOnLinks(false)
-	p.RequireNoReferrerOnLinks(false)
+	// 自动为链接补上 rel="nofollow noreferrer"，避免 reverse tabnabbing 并减少 Referer 泄露。
+	p.RequireNoFollowOnLinks(true)
+	p.RequireNoReferrerOnLinks(true)
 	return p
 }
 
@@ -84,12 +89,17 @@ func RenderMarkdown(src string) string {
 	if err := markdown.Convert([]byte(src), &buf); err != nil {
 		return ""
 	}
-	return sanitizer.Sanitize(buf.String())
+	return SanitizeHTML(buf.String())
 }
 
-// SanitizeHTML 清洗富文本编辑器产出的 HTML。
+// SanitizeHTML 清洗富文本编辑器产出的 HTML，并给保留的 iframe 统一加上 sandbox。
 func SanitizeHTML(src string) string {
-	return sanitizer.Sanitize(src)
+	return hardenIframes(sanitizer.Sanitize(src))
+}
+
+// hardenIframes 给白名单内嵌视频注入固定 sandbox，不保留调用方传入的 sandbox 属性。
+func hardenIframes(htmlContent string) string {
+	return iframeTag.ReplaceAllString(htmlContent, "<iframe "+iframeSandbox)
 }
 
 // PlainText 去掉标签并反转义，用于摘要与阅读时长。

@@ -18,6 +18,10 @@ const keyword = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const profileOpen = ref(false)
 const displayName = ref('')
 const profileSaving = ref(false)
+const oldPassword = ref('')
+const newPassword = ref('')
+const confirmPassword = ref('')
+const passwordSaving = ref(false)
 const message = useMessage()
 
 const isHome = computed(() => route.name === 'home')
@@ -40,6 +44,9 @@ function submitSearch() {
 function openProfile() {
   menuOpen.value = false
   displayName.value = auth.user?.display_name || ''
+  oldPassword.value = ''
+  newPassword.value = ''
+  confirmPassword.value = ''
   profileOpen.value = true
 }
 
@@ -62,6 +69,42 @@ async function saveDisplayName() {
     message.error(errorMessage(error, '修改显示名称失败'))
   } finally {
     profileSaving.value = false
+  }
+}
+
+async function changePassword() {
+  if (passwordSaving.value) return
+  if (!oldPassword.value || !newPassword.value) {
+    message.warning('请输入当前密码和新密码')
+    return
+  }
+  if (Array.from(newPassword.value).length < 12) {
+    message.warning('新密码至少需要 12 个字符')
+    return
+  }
+  if (new TextEncoder().encode(newPassword.value).length > 72) {
+    message.warning('新密码过长（最多 72 字节）')
+    return
+  }
+  if (newPassword.value !== confirmPassword.value) {
+    message.warning('两次输入的新密码不一致')
+    return
+  }
+  if (newPassword.value === oldPassword.value) {
+    message.warning('新密码不能与当前密码相同')
+    return
+  }
+  passwordSaving.value = true
+  try {
+    await auth.changePassword(oldPassword.value, newPassword.value)
+    oldPassword.value = ''
+    newPassword.value = ''
+    confirmPassword.value = ''
+    message.success('密码已修改，其他设备已退出登录')
+  } catch (error) {
+    message.error(errorMessage(error, '修改密码失败'))
+  } finally {
+    passwordSaving.value = false
   }
 }
 
@@ -199,11 +242,12 @@ async function logout() {
     preset="card"
     title="账号设置"
     :style="{ width: '400px', maxWidth: '92vw' }"
-    :closable="!profileSaving"
-    :mask-closable="!profileSaving"
-    :close-on-esc="!profileSaving"
+    :closable="!profileSaving && !passwordSaving"
+    :mask-closable="!profileSaving && !passwordSaving"
+    :close-on-esc="!profileSaving && !passwordSaving"
   >
-    <form class="space-y-5" @submit.prevent="saveDisplayName">
+    <div class="max-h-[76vh] space-y-6 overflow-y-auto pr-1">
+      <form class="space-y-5" @submit.prevent="saveDisplayName">
       <label class="block">
         <span class="mb-2 block text-[13px] text-ink-2">用户名</span>
         <NInput :value="auth.user?.username" disabled />
@@ -221,9 +265,52 @@ async function logout() {
         />
       </label>
       <div class="flex justify-end gap-2">
-        <NButton :disabled="profileSaving" @click="profileOpen = false">取消</NButton>
+        <NButton :disabled="profileSaving || passwordSaving" @click="profileOpen = false">取消</NButton>
         <NButton attr-type="submit" type="primary" :loading="profileSaving">保存</NButton>
       </div>
-    </form>
+      </form>
+
+      <div class="border-t border-line" />
+
+      <form class="space-y-4" @submit.prevent="changePassword">
+        <p class="text-[13px] font-medium text-ink">修改密码</p>
+        <label class="block">
+          <span class="mb-2 block text-[13px] text-ink-2">当前密码</span>
+          <NInput
+            v-model:value="oldPassword"
+            type="password"
+            show-password-on="click"
+            placeholder="请输入当前密码"
+            :disabled="passwordSaving"
+          />
+        </label>
+        <label class="block">
+          <span class="mb-2 block text-[13px] text-ink-2">新密码</span>
+          <NInput
+            v-model:value="newPassword"
+            type="password"
+            show-password-on="click"
+            placeholder="至少 12 个字符"
+            :disabled="passwordSaving"
+          />
+        </label>
+        <label class="block">
+          <span class="mb-2 block text-[13px] text-ink-2">确认新密码</span>
+          <NInput
+            v-model:value="confirmPassword"
+            type="password"
+            show-password-on="click"
+            placeholder="再次输入新密码"
+            :disabled="passwordSaving"
+          />
+        </label>
+        <p class="text-[11px] leading-relaxed text-muted">
+          修改成功后，其他设备上的登录会话会全部失效。
+        </p>
+        <div class="flex justify-end">
+          <NButton attr-type="submit" type="primary" :loading="passwordSaving">修改密码</NButton>
+        </div>
+      </form>
+    </div>
   </NModal>
 </template>

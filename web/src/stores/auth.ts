@@ -31,6 +31,10 @@ export const useAuthStore = defineStore('auth', () => {
     return data
   }
 
+  async function changePassword(oldPassword: string, newPassword: string) {
+    await api.patch('/auth/password', { old_password: oldPassword, new_password: newPassword })
+  }
+
   async function logout() {
     try {
       await api.post('/auth/logout')
@@ -39,5 +43,5 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { user, ready, fetchMe, login, logout, updateDisplayName }
+  return { user, ready, fetchMe, login, logout, updateDisplayName, changePassword }
 })

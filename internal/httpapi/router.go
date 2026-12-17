@@ -2,11 +2,13 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -25,20 +27,32 @@ func New(cfg *config.Config, pool *pgxpool.Pool) (*gin.Engine, error) {
 	}
 
 	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery())
+	if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
+		return nil, fmt.Errorf("TRUSTED_PROXIES 配置不合法: %w", err)
+	}
+	r.Use(gin.Logger(), gin.Recovery(), securityHeaders(cfg))
 
 	authSvc := auth.New(pool, cfg.CookieSecure, cfg.SessionDays)
 	authHandler := auth.NewHandler(authSvc)
 	postHandler := posts.NewHandler(posts.NewRepo(pool))
 
-	api := r.Group("/api")
-	api.GET("/health", health(pool))
-	api.POST("/auth/login", authHandler.Login)
+	loginPerIP := newRateLimiter(10, time.Minute)
+	loginGlobal := newRateLimiter(60, time.Minute)
+	healthPerIP := newRateLimiter(30, time.Minute)
+	healthGlobal := newRateLimiter(120, time.Minute)
 
-	secured := api.Group("")
-	secured.Use(authSvc.RequireAuth())
+	api := r.Group("/api", noStore(), originCheck(cfg.AllowedOrigins))
+	api.GET("/health", combinedRateLimit(healthPerIP, healthGlobal), health(pool))
+	api.POST("/auth/login",
+		combinedRateLimit(loginPerIP, loginGlobal),
+		bodyLimit(maxLoginBody),
+		authHandler.Login,
+	)
+
+	secured := api.Group("", authSvc.RequireAuth(), bodyLimit(maxJSONBody))
 	secured.GET("/auth/me", authHandler.Me)
 	secured.PATCH("/auth/me", authHandler.UpdateMe)
+	secured.PATCH("/auth/password", authHandler.ChangePassword)
 	secured.POST("/auth/logout", authHandler.Logout)
 
 	secured.GET("/posts", postHandler.List)
@@ -49,7 +63,9 @@ func New(cfg *config.Config, pool *pgxpool.Pool) (*gin.Engine, error) {
 	secured.GET("/categories", postHandler.Categories)
 	secured.GET("/tags", postHandler.Tags)
 	secured.POST("/preview", postHandler.Preview)
-	secured.POST("/uploads", uploadHandler.Upload)
+
+	// 上传走 multipart，处理器内按白名单单独限制请求体大小，不套用 JSON 的 2MB 上限。
+	api.POST("/uploads", authSvc.RequireAuth(), uploadHandler.Upload)
 
 	r.GET("/uploads/*filepath", authSvc.RequireAuth(), uploadHandler.Serve)
 
@@ -57,19 +73,26 @@ func New(cfg *config.Config, pool *pgxpool.Pool) (*gin.Engine, error) {
 	return r, nil
 }
 
+// health 供容器健康检查使用；结果缓存 5 秒，避免匿名请求频繁打数据库。
 func health(pool *pgxpool.Pool) gin.HandlerFunc {
+	var mu sync.Mutex
+	var checkedAt time.Time
+	var ok bool
 	return func(c *gin.Context) {
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
-		defer cancel()
-		if err := pool.Ping(ctx); err != nil {
+		mu.Lock()
+		if checkedAt.IsZero() || time.Since(checkedAt) >= 5*time.Second {
+			ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+			ok = pool.Ping(ctx) == nil
+			cancel()
+			checkedAt = time.Now()
+		}
+		healthy := ok
+		mu.Unlock()
+		if !healthy {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "degraded", "db": "error"})
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{
-			"status": "ok",
-			"db":     "ok",
-			"time":   time.Now().Format(time.RFC3339),
-		})
+		c.JSON(http.StatusOK, gin.H{"status": "ok", "db": "ok"})
 	}
 }
 
@@ -78,8 +101,9 @@ func registerStatic(r *gin.Engine, dist string) {
 	if info, err := os.Stat(index); err == nil && !info.IsDir() {
 		assets := filepath.Join(dist, "assets")
 		r.GET("/assets/*filepath", func(c *gin.Context) {
-			c.Header("Cache-Control", "public, max-age=31536000, immutable")
-			http.StripPrefix("/assets", http.FileServer(http.Dir(assets))).ServeHTTP(c.Writer, c.Request)
+			if !serveFromDir(c, assets, c.Param("filepath"), "public, max-age=31536000, immutable") {
+				c.Status(http.StatusNotFound)
+			}
 		})
 		r.NoRoute(func(c *gin.Context) {
 			if strings.HasPrefix(c.Request.URL.Path, "/api") || strings.HasPrefix(c.Request.URL.Path, "/uploads") {
@@ -90,7 +114,7 @@ func registerStatic(r *gin.Engine, dist string) {
 				c.Status(http.StatusNotFound)
 				return
 			}
-			if serveStatic(c, dist) {
+			if serveFromDir(c, dist, c.Request.URL.Path, "public, max-age=3600") {
 				return
 			}
 			c.Header("Cache-Control", "no-store")
@@ -108,10 +132,10 @@ func registerStatic(r *gin.Engine, dist string) {
 	})
 }
 
-// serveStatic 只允许 dist 目录内的文件，避免路径穿越。
-func serveStatic(c *gin.Context, dist string) bool {
-	rel := strings.TrimPrefix(path.Clean("/"+c.Request.URL.Path), "/")
-	if rel == "" {
+// serveFromDir 只允许访问目录内的普通文件，不列目录，也避免路径穿越。
+func serveFromDir(c *gin.Context, dist, rel, cacheControl string) bool {
+	rel = strings.TrimPrefix(path.Clean("/"+rel), "/")
+	if rel == "" || strings.Contains(rel, "..") {
 		return false
 	}
 	base, err := filepath.Abs(dist)
@@ -126,7 +150,7 @@ func serveStatic(c *gin.Context, dist string) bool {
 	if err != nil || info.IsDir() {
 		return false
 	}
-	c.Header("Cache-Control", "public, max-age=3600")
+	c.Header("Cache-Control", cacheControl)
 	c.File(full)
 	return true
 }

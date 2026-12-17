@@ -18,13 +18,34 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-const CookieName = "suiji_session"
+const (
+	CookieName = "suiji_session"
+
+	// HTTPS 模式下使用 __Host- 前缀，要求 Secure、Path=/ 且不带 Domain。
+	secureCookiePrefix = "__Host-"
+
+	minPasswordLength = 12
+	maxPasswordBytes  = 72
+)
 
 var (
-	ErrInvalidCredentials = errors.New("invalid credentials")
-	ErrInvalidDisplayName = errors.New("invalid display name")
-	ErrUnauthorized       = errors.New("unauthorized")
+	ErrInvalidCredentials  = errors.New("invalid credentials")
+	ErrInvalidDisplayName  = errors.New("invalid display name")
+	ErrUnauthorized        = errors.New("unauthorized")
+	ErrWrongPassword       = errors.New("wrong password")
+	ErrNewPasswordTooShort = errors.New("new password too short")
+	ErrNewPasswordTooLong  = errors.New("new password too long")
+	ErrNewPasswordSame     = errors.New("new password same as old")
 )
+
+// dummyPasswordHash 用于用户名不存在时仍执行一次 bcrypt 比对，避免通过响应耗时枚举用户名。
+var dummyPasswordHash = func() []byte {
+	hash, err := bcrypt.GenerateFromPassword([]byte("suiji-dummy-password-for-timing"), bcrypt.DefaultCost)
+	if err != nil {
+		panic(err)
+	}
+	return hash
+}()
 
 // User 是登录后返回给前端的账号信息。
 type User struct {
@@ -56,6 +77,7 @@ func (s *Service) Login(ctx context.Context, w http.ResponseWriter, username, pa
 	).Scan(&u.ID, &u.Username, &u.DisplayName, &hash)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
+			_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(password))
 			return nil, ErrInvalidCredentials
 		}
 		return nil, err
@@ -94,6 +116,67 @@ func (s *Service) UpdateDisplayName(ctx context.Context, userID int64, displayNa
 	return &u, nil
 }
 
+// ChangePassword 校验当前密码后更新为新密码，撤销该用户全部旧会话，并重新签发当前设备的会话。
+func (s *Service) ChangePassword(ctx context.Context, w http.ResponseWriter, userID int64, oldPassword, newPassword string) error {
+	var currentHash string
+	err := s.pool.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1`, userID).Scan(&currentHash)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrUnauthorized
+		}
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(currentHash), []byte(oldPassword)) != nil {
+		return ErrWrongPassword
+	}
+	if err := validateNewPassword(newPassword); err != nil {
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(currentHash), []byte(newPassword)) == nil {
+		return ErrNewPasswordSame
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	token, err := newToken()
+	if err != nil {
+		return err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1`, userID, string(hash)); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)`,
+		hashToken(token), userID, time.Now().Add(s.ttl),
+	); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s.setCookie(w, token, int(s.ttl.Seconds()))
+	return nil
+}
+
+func validateNewPassword(password string) error {
+	if strings.TrimSpace(password) == "" || utf8.RuneCountInString(password) < minPasswordLength {
+		return ErrNewPasswordTooShort
+	}
+	if len(password) > maxPasswordBytes {
+		return ErrNewPasswordTooLong
+	}
+	return nil
+}
+
 func normalizeDisplayName(value string) (string, error) {
 	value = strings.TrimSpace(value)
 	if value == "" || utf8.RuneCountInString(value) > 50 {
@@ -114,8 +197,19 @@ func (s *Service) Authenticate(ctx context.Context, token string) (*User, error)
 		return nil, ErrUnauthorized
 	}
 	var u User
+	// 会话最长保留 SESSION_DAYS 天；连续 24 小时没有请求则视为失效，并在校验时刷新 last_seen_at。
 	err := s.pool.QueryRow(ctx,
-		`SELECT u.id, u.username, u.display_name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()`,
+		`WITH touched AS (
+			UPDATE sessions
+			SET last_seen_at = now()
+			WHERE token_hash = $1
+			  AND expires_at > now()
+			  AND last_seen_at > now() - interval '24 hours'
+			RETURNING user_id
+		)
+		SELECT u.id, u.username, u.display_name
+		FROM touched t
+		JOIN users u ON u.id = t.user_id`,
 		hashToken(token),
 	).Scan(&u.ID, &u.Username, &u.DisplayName)
 	if err != nil {
@@ -127,9 +221,25 @@ func (s *Service) Authenticate(ctx context.Context, token string) (*User, error)
 	return &u, nil
 }
 
+// PurgeExpiredSessions 删除已过期的会话记录，由启动和定时维护任务调用。
+func PurgeExpiredSessions(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
+	tag, err := pool.Exec(ctx, `DELETE FROM sessions WHERE expires_at <= now() OR last_seen_at <= now() - interval '24 hours'`)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
+func (s *Service) cookieName() string {
+	if s.secure {
+		return secureCookiePrefix + CookieName
+	}
+	return CookieName
+}
+
 func (s *Service) setCookie(w http.ResponseWriter, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     CookieName,
+		Name:     s.cookieName(),
 		Value:    value,
 		Path:     "/",
 		HttpOnly: true,
@@ -142,7 +252,7 @@ func (s *Service) setCookie(w http.ResponseWriter, value string, maxAge int) {
 // RequireAuth 保护所有业务接口。
 func (s *Service) RequireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		token, err := c.Cookie(CookieName)
+		token, err := c.Cookie(s.cookieName())
 		if err != nil || token == "" {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "请先登录"})
 			return
@@ -167,8 +277,9 @@ func Current(c *gin.Context) *User {
 	return nil
 }
 
-func Token(c *gin.Context) string {
-	token, _ := c.Cookie(CookieName)
+// Token 返回当前请求携带的会话令牌。
+func (s *Service) Token(c *gin.Context) string {
+	token, _ := c.Cookie(s.cookieName())
 	return token
 }
 
