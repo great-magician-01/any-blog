@@ -48,6 +48,7 @@ func newSanitizer() *bluemonday.Policy {
 		"blockquote", "pre", "code", "ul", "ol", "li", "dl", "dt", "dd",
 		"table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "colgroup", "col",
 		"figure", "figcaption", "img", "a", "span", "div", "label", "input", "iframe",
+		"audio", "video", "source",
 	)
 
 	p.AllowAttrs("href", "title", "target", "rel").OnElements("a")
@@ -61,6 +62,13 @@ func newSanitizer() *bluemonday.Policy {
 
 	p.AllowAttrs("width", "height", "title", "allow", "allowfullscreen", "frameborder", "loading", "referrerpolicy").OnElements("iframe")
 	p.AllowAttrs("src").Matching(iframeSrcPattern).OnElements("iframe")
+
+	// 上传的音视频附件：src 由 bluemonday 的 URL 策略校验，controls 等属性用于原生播放器。
+	p.AllowAttrs("src", "controls", "width", "height", "playsinline", "loop", "muted", "title").OnElements("video")
+	p.AllowAttrs("preload").Matching(regexp.MustCompile("^(none|metadata|auto)$")).OnElements("audio", "video")
+	p.AllowAttrs("poster").Matching(regexp.MustCompile("^(https?://|/)")).OnElements("video")
+	p.AllowAttrs("src", "controls", "loop", "muted", "title").OnElements("audio")
+	p.AllowAttrs("src", "type").OnElements("source")
 
 	p.RequireNoFollowOnLinks(false)
 	p.RequireNoReferrerOnLinks(false)

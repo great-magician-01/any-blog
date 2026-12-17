@@ -18,14 +18,18 @@ import (
 )
 
 // New 组装 API 与前端静态资源。除登录与健康检查外，全部接口都要求登录。
-func New(cfg *config.Config, pool *pgxpool.Pool) *gin.Engine {
+func New(cfg *config.Config, pool *pgxpool.Pool) (*gin.Engine, error) {
+	uploadHandler, err := uploads.NewHandler(cfg, pool, cfg.UploadAllowed)
+	if err != nil {
+		return nil, err
+	}
+
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery())
 
 	authSvc := auth.New(pool, cfg.CookieSecure, cfg.SessionDays)
 	authHandler := auth.NewHandler(authSvc)
 	postHandler := posts.NewHandler(posts.NewRepo(pool))
-	uploadHandler := uploads.NewHandler(cfg, pool)
 
 	api := r.Group("/api")
 	api.GET("/health", health(pool))
@@ -50,7 +54,7 @@ func New(cfg *config.Config, pool *pgxpool.Pool) *gin.Engine {
 	r.GET("/uploads/*filepath", authSvc.RequireAuth(), uploadHandler.Serve)
 
 	registerStatic(r, cfg.StaticDir)
-	return r
+	return r, nil
 }
 
 func health(pool *pgxpool.Pool) gin.HandlerFunc {

@@ -255,10 +255,10 @@ async function remove() {
           </div>
 
           <div v-show="tab === 'html'" class="p-2">
-            <RichEditor v-model="form.content_html" placeholder="用富文本写正文，支持表格、任务列表、视频与图片…" />
+            <RichEditor v-model="form.content_html" placeholder="用富文本写正文，支持表格、任务列表、音视频、附件与图片…" />
           </div>
           <div v-show="tab === 'md'" class="p-2">
-            <MarkdownEditor v-model="form.content_md" placeholder="用 Markdown 写正文，支持表格、任务列表、公式与图片…" />
+            <MarkdownEditor v-model="form.content_md" placeholder="用 Markdown 写正文，支持表格、任务列表、公式、图片与附件…" />
           </div>
         </div>
       </template>

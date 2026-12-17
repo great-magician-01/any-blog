@@ -9,7 +9,7 @@ import TaskItem from '@tiptap/extension-task-item'
 import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table'
 import { NButton, NInput, NModal, useMessage } from 'naive-ui'
 import { errorMessage } from '../api/client'
-import { pickFile, uploadImage } from '../api/upload'
+import { ACCEPT_ALL, ACCEPT_IMAGE, isAllowedFile, pickFile, pickFiles, uploadAttachment, type UploadResult } from '../api/upload'
 
 const props = defineProps<{ modelValue: string; placeholder?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -39,6 +39,48 @@ const Iframe = Node.create({
   },
 })
 
+// 上传的音视频以原生播放器节点保存，保证重新打开与发布后都不丢失。
+const Video = Node.create({
+  name: 'video',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      src: { default: null },
+      poster: { default: null },
+      preload: { default: 'metadata' },
+      width: { default: null },
+      height: { default: null },
+    }
+  },
+  parseHTML() {
+    return [{ tag: 'video[src]' }]
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['video', mergeAttributes({ controls: 'true', playsinline: 'true', preload: 'metadata' }, HTMLAttributes)]
+  },
+})
+
+const Audio = Node.create({
+  name: 'audio',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      src: { default: null },
+      preload: { default: 'metadata' },
+    }
+  },
+  parseHTML() {
+    return [{ tag: 'audio[src]' }]
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['audio', mergeAttributes({ controls: 'true', preload: 'metadata' }, HTMLAttributes)]
+  },
+})
+
 const editor = useEditor({
   content: props.modelValue,
   extensions: [
@@ -54,19 +96,21 @@ const editor = useEditor({
     TableRow,
     TableHeader,
     TableCell,
+    Video,
+    Audio,
     Iframe,
   ],
   editorProps: {
     attributes: { class: 'tiptap' },
     handleDrop(_view, event) {
-      const files = Array.from(event.dataTransfer?.files ?? []).filter((file) => file.type.startsWith('image/'))
+      const files = Array.from(event.dataTransfer?.files ?? [])
       if (!files.length) return false
       event.preventDefault()
       void insertFiles(files)
       return true
     },
     handlePaste(_view, event) {
-      const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
+      const files = Array.from(event.clipboardData?.files ?? [])
       if (!files.length) return false
       event.preventDefault()
       void insertFiles(files)
@@ -91,21 +135,50 @@ onBeforeUnmount(() => {
   editor.value?.destroy()
 })
 
+function insertUploaded(result: UploadResult, originalName: string) {
+  const editorInstance = editor.value
+  if (!editorInstance) return
+  const chain = editorInstance.chain().focus()
+  if (result.kind === 'image') {
+    chain.setImage({ src: result.url }).run()
+  } else if (result.kind === 'audio') {
+    chain.insertContent({ type: 'audio', attrs: { src: result.url } }).run()
+  } else if (result.kind === 'video') {
+    chain.insertContent({ type: 'video', attrs: { src: result.url } }).run()
+  } else {
+    chain.insertContent({
+      type: 'text',
+      text: originalName,
+      marks: [{ type: 'link', attrs: { href: result.url } }],
+    }).run()
+  }
+}
+
 async function insertFiles(files: File[]) {
   for (const file of files) {
+    if (!isAllowedFile(file)) {
+      message.error('不支持的文件类型：' + file.name)
+      continue
+    }
     try {
-      const url = await uploadImage(file)
-      editor.value?.chain().focus().setImage({ src: url }).run()
+      const result = await uploadAttachment(file)
+      insertUploaded(result, file.name)
     } catch (error) {
-      message.error(errorMessage(error, '图片上传失败'))
+      message.error(errorMessage(error, '附件上传失败'))
     }
   }
 }
 
 async function chooseImage() {
-  const file = await pickFile()
+  const file = await pickFile(ACCEPT_IMAGE)
   if (!file) return
   await insertFiles([file])
+}
+
+async function chooseAttachment() {
+  const files = await pickFiles(ACCEPT_ALL, true)
+  if (!files.length) return
+  await insertFiles(files)
 }
 
 function openLink() {
@@ -156,6 +229,7 @@ function isActive(name: string) {
       <button type="button" class="tb" :class="isActive('codeBlock') && 'on'" @click="editor?.chain().focus().toggleCodeBlock().run()">代码</button>
       <button type="button" class="tb" :class="isActive('link') && 'on'" @click="openLink()">链接</button>
       <button type="button" class="tb" @click="chooseImage()">图片</button>
+      <button type="button" class="tb" @click="chooseAttachment()">附件</button>
       <button type="button" class="tb" @click="editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()">表格</button>
       <button type="button" class="tb" @click="videoOpen = true">视频</button>
       <span class="tb-sep" />
