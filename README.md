@@ -1,6 +1,6 @@
 # 随记
 
-一个只有自己看的个人博客。全站（含图片）都需要登录，首页是三列卡片流，编辑器支持富文本与 Markdown 两种独立内容。
+一个只有自己看的个人博客。全站（含附件）都需要登录，首页是三列卡片流，编辑器支持富文本与 Markdown 两种独立内容。
 
 ## 技术栈
 
@@ -16,7 +16,8 @@
 - 分类、标签、搜索（标题 + 摘要）、草稿箱
 - 文章详情：GFM 表格、任务列表、代码块、KaTeX 公式、白名单 iframe
 - 编辑器：富文本（TipTap）与 Markdown 两份内容独立保存，用「展示格式」决定公开页用哪一份
-- 图片上传：本地卷、10MB 限制、类型白名单，访问同样需要登录
+- 附件上传：本地卷、类型白名单（扩展名 + 真实内容双重校验）、分类型大小上限，访问同样需要登录
+- 音视频附件：在编辑器中上传后以原生播放器插入，富文本预览、Markdown 预览与发布页都可以直接播放和拖动进度
 
 ## 目录
 
@@ -27,7 +28,7 @@ internal/config   环境变量
 internal/db       连接池与迁移
 internal/auth     管理员初始化、登录、会话与账号设置
 internal/posts    文章、分类、标签、搜索、预览
-internal/uploads  图片上传与受保护的静态访问
+internal/uploads  附件上传（白名单校验）与受保护的静态访问
 migrations        SQL 迁移（embed）
 web               Vue 前端
 design            设计稿与说明
@@ -77,7 +78,7 @@ docker run -d --name any-blog \
 ~~~
 
 - Go 在生产镜像里同时托管 web/dist 与 /api，SPA 路由回落 index.html
-- /app/data 保存上传的图片，务必挂卷
+- /app/data 保存上传的附件，务必挂卷
 - 走 HTTPS 反代时把 COOKIE_SECURE 设为 true
 - 健康检查：GET /api/health
 
@@ -89,7 +90,8 @@ docker run -d --name any-blog \
 | DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_NAME | PostgreSQL 连接 | — |
 | DB_SCHEMA | 业务 schema，启动时自动创建 | public |
 | DB_SSLMODE | 数据库 SSL 模式 | disable |
-| UPLOAD_DIR | 图片存放目录 | data/uploads |
+| UPLOAD_DIR | 附件存放目录 | data/uploads |
+| UPLOAD_ALLOWED_EXTS | 可选，从内置白名单中收窄允许的扩展名（逗号分隔，如 `jpg,png,mp3,mp4,pdf`） | 空（使用全部内置类型） |
 | COOKIE_SECURE | 仅 HTTPS 下发送会话 cookie | false |
 | SESSION_DAYS | 会话有效期（天） | 7 |
 
@@ -100,8 +102,17 @@ docker run -d --name any-blog \
   - POST /api/auth/login、POST /api/auth/logout、GET/PATCH /api/auth/me
   - GET/POST /api/posts、GET /api/posts/:slug、PUT/DELETE /api/posts/:id
   - GET /api/categories、GET /api/tags、POST /api/preview
-  - POST /api/uploads、GET /uploads/*（受保护）
+  - POST /api/uploads（返回 url / mime / kind / name / size）、GET /uploads/*（受保护，支持 Range）
 - 列表使用游标分页（cursor + limit），默认 6 条。
+
+## 附件上传
+
+- 内置白名单：图片 `jpg / png / webp / gif`，音频 `mp3 / m4a / wav / ogg / flac / aac`，视频 `mp4 / webm / mov`，文档 `pdf / txt / md / doc / docx / xls / xlsx / ppt / pptx / zip`
+- 扩展名必须在白名单内，同时用文件头嗅探真实类型，伪装扩展名会被拒绝
+- 大小上限：图片 10MB，音频 / 视频 200MB，文档 50MB
+- 需要收窄类型时设置 `UPLOAD_ALLOWED_EXTS`（只能从内置白名单里选，写错会在启动时报错）
+- 前端按返回的 `kind` 插入：图片用图片节点，音视频用原生 `audio` / `video` 播放器，其他附件用链接
+- 能否播放取决于浏览器对编码的支持（推荐 MP4/H.264 + AAC、WebM、MP3）
 
 ## 编辑器约定
 
@@ -116,7 +127,8 @@ docker run -d --name any-blog \
 
 - 只支持单用户，没有注册与找回密码
 - 搜索为 ILIKE 简单匹配，够个人博客使用
-- 图片存本地卷，未接对象存储
+- 附件存本地卷，未接对象存储
+- 音视频是否可播放取决于浏览器对编码的支持
 - 公式在阅读端用 KaTeX 渲染，编辑器内以 $...$ 文本形式保留
 
 ## 设计稿

@@ -43,13 +43,19 @@ func main() {
 		log.Printf("首次启动已初始化管理员\n账号: %s\n密码: %s\n请妥善保存；该密码只在本次创建时显示", auth.InitialAdminUsername, password)
 	}
 
+	engine, err := httpapi.New(cfg, pool)
+	if err != nil {
+		log.Fatalf("服务初始化失败: %v", err)
+	}
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.New(cfg, pool),
+		Handler:           engine,
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
-		IdleTimeout:       90 * time.Second,
+		// 附件（尤其是音视频）上传耗时较长，音视频拖动播放也会发起多次 Range 请求。
+		ReadTimeout:  10 * time.Minute,
+		WriteTimeout: 10 * time.Minute,
+		IdleTimeout:  90 * time.Second,
 	}
 
 	go func() {

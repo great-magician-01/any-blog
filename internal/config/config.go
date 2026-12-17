@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/joho/godotenv"
 )
@@ -16,12 +17,13 @@ var schemaPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // Config 是进程级配置，全部来自环境变量（开发时可用仓库根目录的 .env）。
 type Config struct {
-	Port         string
-	StaticDir    string
-	UploadDir    string
-	CookieSecure bool
-	SessionDays  int
-	DB           DB
+	Port          string
+	StaticDir     string
+	UploadDir     string
+	UploadAllowed []string // 可选：从内置白名单中收窄允许的附件扩展名
+	CookieSecure  bool
+	SessionDays   int
+	DB            DB
 }
 
 // DB 是 PostgreSQL 连接配置。数据库为外部实例，应用不管理其生命周期。
@@ -40,11 +42,12 @@ func Load() (*Config, error) {
 	_ = godotenv.Load()
 
 	cfg := &Config{
-		Port:         env("APP_PORT", "16890"),
-		StaticDir:    env("STATIC_DIR", "web/dist"),
-		UploadDir:    env("UPLOAD_DIR", "data/uploads"),
-		CookieSecure: envBool("COOKIE_SECURE", false),
-		SessionDays:  envInt("SESSION_DAYS", 7),
+		Port:          env("APP_PORT", "16890"),
+		StaticDir:     env("STATIC_DIR", "web/dist"),
+		UploadDir:     env("UPLOAD_DIR", "data/uploads"),
+		UploadAllowed: envList("UPLOAD_ALLOWED_EXTS"),
+		CookieSecure:  envBool("COOKIE_SECURE", false),
+		SessionDays:   envInt("SESSION_DAYS", 7),
 		DB: DB{
 			Host:     strings.TrimSpace(os.Getenv("DB_HOST")),
 			Port:     env("DB_PORT", "5432"),
@@ -70,6 +73,24 @@ func env(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// envList 把逗号/分号/空白分隔的环境变量解析成列表。
+func envList(key string) []string {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return nil
+	}
+	parts := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == ';' || unicode.IsSpace(r)
+	})
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func envBool(key string, fallback bool) bool {

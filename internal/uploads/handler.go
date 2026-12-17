@@ -1,8 +1,11 @@
 package uploads
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path"
@@ -10,54 +13,78 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gabriel-vasile/mimetype"
 	"github.com/gin-gonic/gin"
 	"github.com/great-magician-01/any-blog/internal/config"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const maxSize = 10 << 20
-
-var allowed = map[string]string{
-	"image/jpeg": ".jpg",
-	"image/png":  ".png",
-	"image/webp": ".webp",
-	"image/gif":  ".gif",
+// execer 只依赖上传记录写入，便于在测试里替换。
+type execer interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
 }
 
 type Handler struct {
-	cfg  *config.Config
-	pool *pgxpool.Pool
+	cfg *config.Config
+	db  execer
+	wl  *whitelist
 }
 
-func NewHandler(cfg *config.Config, pool *pgxpool.Pool) *Handler {
-	return &Handler{cfg: cfg, pool: pool}
+// NewHandler 按白名单配置构造上传处理器；allowedExts 为空时使用内置完整白名单。
+func NewHandler(cfg *config.Config, pool *pgxpool.Pool, allowedExts []string) (*Handler, error) {
+	return newHandler(cfg, pool, allowedExts)
 }
 
-// Upload 接收编辑器里的图片，落到本地卷并记录路径。
+func newHandler(cfg *config.Config, db execer, allowedExts []string) (*Handler, error) {
+	wl, err := newWhitelist(allowedExts)
+	if err != nil {
+		return nil, err
+	}
+	return &Handler{cfg: cfg, db: db, wl: wl}, nil
+}
+
+// Upload 接收图片、音视频与文档附件，按白名单校验真实内容后落到本地卷并记录路径。
 func (h *Handler) Upload(c *gin.Context) {
+	limit := h.wl.maxBodySize()
+	if c.Request.ContentLength > limit {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "文件过大，超出允许的上传大小"})
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
+
 	file, err := c.FormFile("file")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请选择图片"})
-		return
-	}
-	if file.Size > maxSize {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "图片不能超过 10MB"})
+		if isTooLarge(err) {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "文件过大，超出允许的上传大小"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": "请选择要上传的文件"})
 		return
 	}
 
-	f, err := file.Open()
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "读取图片失败"})
-		return
-	}
-	head := make([]byte, 512)
-	n, _ := f.Read(head)
-	_ = f.Close()
-
-	mime := http.DetectContentType(head[:n])
-	ext, ok := allowed[mime]
+	ext := extFromFilename(file.Filename)
+	e, ok := h.wl.lookup(ext)
 	if !ok {
-		c.JSON(http.StatusUnsupportedMediaType, gin.H{"error": "只支持 JPG / PNG / WebP / GIF"})
+		c.JSON(http.StatusUnsupportedMediaType, gin.H{"error": h.wl.notAllowedMessage()})
+		return
+	}
+	if file.Size > e.MaxSize {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": e.tooLargeMessage()})
+		return
+	}
+
+	detected, err := detectMIME(file)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "读取文件失败"})
+		return
+	}
+	if _, err := h.wl.validate(ext, detected, file.Size); err != nil {
+		if errors.Is(err, ErrTypeMismatch) {
+			c.JSON(http.StatusUnsupportedMediaType, gin.H{"error": "文件内容与扩展名不符，请确认上传的是真实的 ." + ext + " 文件"})
+			return
+		}
+		c.JSON(http.StatusUnsupportedMediaType, gin.H{"error": h.wl.notAllowedMessage()})
 		return
 	}
 
@@ -69,23 +96,31 @@ func (h *Handler) Upload(c *gin.Context) {
 		return
 	}
 
-	name := randHex(8) + ext
-	if err := c.SaveUploadedFile(file, filepath.Join(dir, name)); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "保存图片失败"})
+	name := randHex(8) + "." + ext
+	target := filepath.Join(dir, name)
+	if err := c.SaveUploadedFile(file, target); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "保存文件失败"})
 		return
 	}
 
 	url := "/uploads/" + now.Format("2006") + "/" + now.Format("01") + "/" + name
-	if _, err := h.pool.Exec(c.Request.Context(),
-		"INSERT INTO uploads (path, mime, size) VALUES ($1, $2, $3)", url, mime, file.Size,
+	if _, err := h.db.Exec(c.Request.Context(),
+		"INSERT INTO uploads (path, mime, size) VALUES ($1, $2, $3)", url, e.Mime, file.Size,
 	); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "记录图片失败"})
+		_ = os.Remove(target)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "记录文件失败"})
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"url": url})
+	c.JSON(http.StatusCreated, gin.H{
+		"url":  url,
+		"mime": e.Mime,
+		"kind": e.Kind,
+		"name": originalName(file.Filename),
+		"size": file.Size,
+	})
 }
 
-// Serve 只允许访问上传目录内的文件，并沿用登录鉴权。
+// Serve 只允许访问上传目录内的文件，并沿用登录鉴权；显式 Content-Type 保证音视频可拖动播放。
 func (h *Handler) Serve(c *gin.Context) {
 	rel := strings.TrimPrefix(path.Clean("/"+c.Param("filepath")), "/")
 	if rel == "" || strings.Contains(rel, "..") {
@@ -98,8 +133,42 @@ func (h *Handler) Serve(c *gin.Context) {
 		c.Status(http.StatusNotFound)
 		return
 	}
+	if mimeType, ok := mimeForExt(filepath.Ext(rel)); ok {
+		c.Header("Content-Type", mimeType)
+	}
+	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Cache-Control", "private, max-age=31536000")
 	c.File(full)
+}
+
+func detectMIME(file *multipart.FileHeader) (*mimetype.MIME, error) {
+	f, err := file.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return mimetype.DetectReader(f)
+}
+
+func isTooLarge(err error) bool {
+	var maxErr *http.MaxBytesError
+	if errors.As(err, &maxErr) {
+		return true
+	}
+	return strings.Contains(err.Error(), "request body too large")
+}
+
+func originalName(raw string) string {
+	name := path.Base(strings.ReplaceAll(raw, "\\", "/"))
+	name = strings.TrimSpace(name)
+	if name == "" || name == "." || name == "/" {
+		return "附件"
+	}
+	runes := []rune(name)
+	if len(runes) > 160 {
+		name = string(runes[:160])
+	}
+	return name
 }
 
 func randHex(n int) string {
