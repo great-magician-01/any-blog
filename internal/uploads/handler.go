@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -31,6 +32,12 @@ type Handler struct {
 	wl  *whitelist
 }
 
+const (
+	// uploadTimeout / attachmentTimeout 覆盖全局较短的读写超时，仅用于大文件上传与音视频 Range 流式播放。
+	uploadTimeout     = 15 * time.Minute
+	attachmentTimeout = 15 * time.Minute
+)
+
 // NewHandler 按白名单配置构造上传处理器；allowedExts 为空时使用内置完整白名单。
 func NewHandler(cfg *config.Config, pool *pgxpool.Pool, allowedExts []string) (*Handler, error) {
 	return newHandler(cfg, pool, allowedExts)
@@ -46,6 +53,7 @@ func newHandler(cfg *config.Config, db execer, allowedExts []string) (*Handler, 
 
 // Upload 接收图片、音视频与文档附件，按白名单校验真实内容后落到本地卷并记录路径。
 func (h *Handler) Upload(c *gin.Context) {
+	extendDeadlines(c, uploadTimeout, true)
 	limit := h.wl.maxBodySize()
 	if c.Request.ContentLength > limit {
 		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "文件过大，超出允许的上传大小"})
@@ -122,6 +130,7 @@ func (h *Handler) Upload(c *gin.Context) {
 
 // Serve 只允许访问上传目录内的文件，并沿用登录鉴权；显式 Content-Type 保证音视频可拖动播放。
 func (h *Handler) Serve(c *gin.Context) {
+	extendDeadlines(c, attachmentTimeout, false)
 	rel := strings.TrimPrefix(path.Clean("/"+c.Param("filepath")), "/")
 	if rel == "" || strings.Contains(rel, "..") {
 		c.Status(http.StatusNotFound)
@@ -133,10 +142,17 @@ func (h *Handler) Serve(c *gin.Context) {
 		c.Status(http.StatusNotFound)
 		return
 	}
-	if mimeType, ok := mimeForExt(filepath.Ext(rel)); ok {
+	ext := filepath.Ext(rel)
+	if mimeType, ok := mimeForExt(ext); ok {
 		c.Header("Content-Type", mimeType)
 	}
+	if kind, ok := kindForExt(ext); ok && kind == KindFile {
+		if disposition := mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(rel)}); disposition != "" {
+			c.Header("Content-Disposition", disposition)
+		}
+	}
 	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Content-Security-Policy", "default-src 'none'; sandbox")
 	c.Header("Cache-Control", "private, max-age=31536000")
 	c.File(full)
 }
@@ -148,6 +164,14 @@ func detectMIME(file *multipart.FileHeader) (*mimetype.MIME, error) {
 	}
 	defer f.Close()
 	return mimetype.DetectReader(f)
+}
+
+func extendDeadlines(c *gin.Context, timeout time.Duration, read bool) {
+	rc := http.NewResponseController(c.Writer)
+	if read {
+		_ = rc.SetReadDeadline(time.Now().Add(timeout))
+	}
+	_ = rc.SetWriteDeadline(time.Now().Add(timeout))
 }
 
 func isTooLarge(err error) bool {

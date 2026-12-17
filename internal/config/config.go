@@ -23,7 +23,11 @@ type Config struct {
 	UploadAllowed []string // 可选：从内置白名单中收窄允许的附件扩展名
 	CookieSecure  bool
 	SessionDays   int
-	DB            DB
+	// TrustedProxies 是可信反向代理的 IP/CIDR 列表；为空时不信任 X-Forwarded-For。
+	TrustedProxies []string
+	// AllowedOrigins 是额外的允许请求来源（如 https://blog.example.com），用于写操作的 Origin 校验。
+	AllowedOrigins []string
+	DB             DB
 }
 
 // DB 是 PostgreSQL 连接配置。数据库为外部实例，应用不管理其生命周期。
@@ -42,12 +46,14 @@ func Load() (*Config, error) {
 	_ = godotenv.Load()
 
 	cfg := &Config{
-		Port:          env("APP_PORT", "16890"),
-		StaticDir:     env("STATIC_DIR", "web/dist"),
-		UploadDir:     env("UPLOAD_DIR", "data/uploads"),
-		UploadAllowed: envList("UPLOAD_ALLOWED_EXTS"),
-		CookieSecure:  envBool("COOKIE_SECURE", false),
-		SessionDays:   envInt("SESSION_DAYS", 7),
+		Port:           env("APP_PORT", "16890"),
+		StaticDir:      env("STATIC_DIR", "web/dist"),
+		UploadDir:      env("UPLOAD_DIR", "data/uploads"),
+		UploadAllowed:  envList("UPLOAD_ALLOWED_EXTS"),
+		CookieSecure:   envBool("COOKIE_SECURE", true),
+		SessionDays:    envInt("SESSION_DAYS", 7),
+		TrustedProxies: envList("TRUSTED_PROXIES"),
+		AllowedOrigins: envList("ALLOWED_ORIGINS"),
 		DB: DB{
 			Host:     strings.TrimSpace(os.Getenv("DB_HOST")),
 			Port:     env("DB_PORT", "5432"),
@@ -55,7 +61,7 @@ func Load() (*Config, error) {
 			Password: os.Getenv("DB_PASSWORD"),
 			Name:     os.Getenv("DB_NAME"),
 			Schema:   env("DB_SCHEMA", "public"),
-			SSLMode:  env("DB_SSLMODE", "disable"),
+			SSLMode:  env("DB_SSLMODE", "require"),
 		},
 	}
 
