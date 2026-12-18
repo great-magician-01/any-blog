@@ -107,7 +107,7 @@ async function save(status: PostStatus) {
     }
     let saved: Post
     if (postId.value) {
-      saved = (await api.put<Post>('/posts/' + postId.value, payload)).data
+      saved = (await api.post<Post>('/posts/' + postId.value, payload)).data
     } else {
       saved = (await api.post<Post>('/posts', payload)).data
     }
@@ -149,7 +149,7 @@ async function openPreview() {
 async function remove() {
   if (!postId.value) return
   try {
-    await api.delete('/posts/' + postId.value)
+    await api.post('/posts/' + postId.value + '/delete')
     message.success('已删除')
     await router.replace('/')
   } catch (err) {

@@ -26,13 +26,13 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function updateDisplayName(displayName: string) {
-    const { data } = await api.patch<AuthUser>('/auth/me', { display_name: displayName.trim() })
+    const { data } = await api.post<AuthUser>('/auth/me', { display_name: displayName.trim() })
     user.value = data
     return data
   }
 
   async function changePassword(oldPassword: string, newPassword: string) {
-    await api.patch('/auth/password', { old_password: oldPassword, new_password: newPassword })
+    await api.post('/auth/password', { old_password: oldPassword, new_password: newPassword })
   }
 
   async function logout() {
