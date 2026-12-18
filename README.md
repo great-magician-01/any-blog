@@ -24,13 +24,17 @@
 ## 目录
 
 ~~~
-cmd/server        后端入口
-internal/config   环境变量
-internal/db       连接池与迁移
-internal/auth     管理员初始化、登录、会话、改密与账号设置
-internal/posts    文章、分类、标签、搜索、预览
-internal/uploads  附件上传（白名单校验）、受保护的静态访问与孤立附件清理
-internal/httpapi  路由、安全响应头、Origin 校验、限流与请求体上限
+cmd/server              后端入口（调用 internal/app）
+internal/app            启动装配：配置、迁移、管理员初始化、维护任务与优雅退出
+internal/api            Gin 服务组装与路由注册
+internal/config         环境变量
+internal/db             连接池与迁移
+internal/entity         领域模型、校验与统一错误
+internal/mapper         实体到 JSON 接口契约的转换
+internal/middleware     鉴权、安全响应头、Origin 校验、限流与请求体上限
+internal/service        业务用例、持久化端口与 pgx store（auth / posts / uploads）
+internal/handler        HTTP 绑定、错误映射、健康检查与静态资源（auth / posts / uploads / system / httputil）
+internal/content        Markdown 渲染与 HTML 清洗
 migrations        SQL 迁移（embed）
 web               Vue 前端
 deploy            反向代理示例配置
@@ -108,12 +112,13 @@ docker run -d --name any-blog \
 
 - 迁移在启动时自动执行，表建在 DB_SCHEMA 下；分类会种子写入四个。
 - 除登录与健康检查外都需要登录：
-  - POST /api/auth/login、POST /api/auth/logout、PATCH /api/auth/password、GET/PATCH /api/auth/me
-  - GET/POST /api/posts、GET /api/posts/:slug、PUT/DELETE /api/posts/:id
+  - 所有接口只使用 GET 与 POST（不使用 PUT / PATCH / DELETE）
+  - POST /api/auth/login、POST /api/auth/logout、POST /api/auth/password、GET/POST /api/auth/me
+  - GET/POST /api/posts、GET /api/posts/:slug、POST /api/posts/:id（更新）、POST /api/posts/:id/delete（删除）
   - GET /api/categories、GET /api/tags、POST /api/preview
   - POST /api/uploads（返回 url / mime / kind / name / size）、GET /uploads/*（受保护，支持 Range）
 - 会话最长保留 `SESSION_DAYS` 天，连续 24 小时无请求会自动失效；过期会话每 6 小时清理一次。
-- `PATCH /api/auth/password` 请求体为 `{ "old_password": "...", "new_password": "..." }`；新密码至少 12 个字符、最多 72 字节，修改成功后撤销该用户全部旧会话并换发当前设备 Cookie。
+- `POST /api/auth/password` 请求体为 `{ "old_password": "...", "new_password": "..." }`；新密码至少 12 个字符、最多 72 字节，修改成功后撤销该用户全部旧会话并换发当前设备 Cookie。
 - 列表使用游标分页（cursor + limit），默认 6 条。
 - `/api/auth/login` 按来源 IP 限流（10 次/分钟）并带全局限速；`/api/health` 同样有限流与 5 秒缓存；JSON 请求体上限 2MB，登录 8KB。
 
