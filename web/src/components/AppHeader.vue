@@ -23,6 +23,7 @@ const mobileSearchInput = ref<HTMLInputElement | null>(null)
 const keyword = ref('')
 
 const profileOpen = ref(false)
+const profileTab = ref<'profile' | 'password'>('profile')
 const displayName = ref('')
 const profileSaving = ref(false)
 const oldPassword = ref('')
@@ -120,6 +121,7 @@ function openProfile() {
   oldPassword.value = ''
   newPassword.value = ''
   confirmPassword.value = ''
+  profileTab.value = 'profile'
   profileOpen.value = true
 }
 
@@ -352,56 +354,61 @@ async function logout() {
     v-model:show="profileOpen"
     preset="card"
     title="账号设置"
-    :style="{ width: '420px', maxWidth: '92vw' }"
+    :style="{ width: '440px', maxWidth: '92vw' }"
     :closable="!profileSaving && !passwordSaving"
     :mask-closable="!profileSaving && !passwordSaving"
     :close-on-esc="!profileSaving && !passwordSaving"
   >
-    <div class="max-h-[76vh] space-y-6 overflow-y-auto pr-1">
-      <form class="space-y-4" @submit.prevent="saveDisplayName">
-        <label class="block">
-          <span class="mb-2 block text-[13px] text-ink-2">用户名</span>
-          <NInput :value="auth.user?.username" disabled />
-        </label>
-        <label class="block">
-          <span class="mb-2 block text-[13px] text-ink-2">显示名称</span>
-          <NInput
-            v-model:value="displayName"
-            placeholder="请输入显示名称"
-            maxlength="50"
-            :count-graphemes="countDisplayNameCharacters"
-            show-count
-            autofocus
-            :disabled="profileSaving"
-          />
-        </label>
-        <div class="flex justify-end gap-2">
-          <NButton :disabled="profileSaving || passwordSaving" @click="profileOpen = false">取消</NButton>
-          <NButton attr-type="submit" type="primary" :loading="profileSaving">保存</NButton>
-        </div>
-      </form>
-
-      <div class="border-t border-line" />
-
-      <form class="space-y-4" @submit.prevent="changePassword">
-        <p class="text-[13px] font-medium text-ink">修改密码</p>
-        <label class="block">
-          <span class="mb-2 block text-[13px] text-ink-2">当前密码</span>
-          <NInput v-model:value="oldPassword" type="password" show-password-on="click" placeholder="请输入当前密码" :disabled="passwordSaving" />
-        </label>
-        <label class="block">
-          <span class="mb-2 block text-[13px] text-ink-2">新密码</span>
-          <NInput v-model:value="newPassword" type="password" show-password-on="click" placeholder="至少 12 个字符" :disabled="passwordSaving" />
-        </label>
-        <label class="block">
-          <span class="mb-2 block text-[13px] text-ink-2">确认新密码</span>
-          <NInput v-model:value="confirmPassword" type="password" show-password-on="click" placeholder="再次输入新密码" :disabled="passwordSaving" />
-        </label>
-        <p class="text-[11.5px] leading-relaxed text-muted">修改成功后，其他设备上的登录会话会全部失效。</p>
-        <div class="flex justify-end">
-          <NButton attr-type="submit" type="primary" :loading="passwordSaving" :disabled="profileSaving">修改密码</NButton>
-        </div>
-      </form>
+    <div class="seg-tabs account-tabs" role="tablist" aria-label="账号设置选项">
+      <button type="button" role="tab" :class="{ on: profileTab === 'profile' }" :aria-selected="profileTab === 'profile'" @click="profileTab = 'profile'">个人资料</button>
+      <button type="button" role="tab" :class="{ on: profileTab === 'password' }" :aria-selected="profileTab === 'password'" @click="profileTab = 'password'">修改密码</button>
     </div>
+
+    <form v-show="profileTab === 'profile'" class="account-pane" @submit.prevent="saveDisplayName">
+      <label class="block">
+        <span class="mb-2 block text-[13px] text-ink-2">用户名</span>
+        <NInput :value="auth.user?.username" disabled />
+      </label>
+      <label class="block">
+        <span class="mb-2 block text-[13px] text-ink-2">显示名称</span>
+        <NInput
+          v-model:value="displayName"
+          placeholder="请输入显示名称"
+          maxlength="50"
+          :count-graphemes="countDisplayNameCharacters"
+          show-count
+          autofocus
+          :disabled="profileSaving"
+        />
+      </label>
+      <div class="flex justify-end gap-2 pt-1">
+        <NButton :disabled="profileSaving || passwordSaving" @click="profileOpen = false">取消</NButton>
+        <NButton attr-type="submit" type="primary" :loading="profileSaving">保存</NButton>
+      </div>
+    </form>
+
+    <form v-show="profileTab === 'password'" class="account-pane" @submit.prevent="changePassword">
+      <label class="block">
+        <span class="mb-1.5 block text-[13px] text-ink-2">当前密码</span>
+        <NInput v-model:value="oldPassword" type="password" show-password-on="click" placeholder="请输入当前密码" :disabled="passwordSaving" />
+      </label>
+      <label class="block">
+        <span class="mb-1.5 block text-[13px] text-ink-2">新密码</span>
+        <NInput v-model:value="newPassword" type="password" show-password-on="click" placeholder="至少 12 个字符" :disabled="passwordSaving" />
+        <span class="mt-1.5 block text-[11.5px] leading-relaxed text-muted">至少 12 个字符，最多 72 字节。</span>
+      </label>
+      <label class="block">
+        <span class="mb-1.5 block text-[13px] text-ink-2">确认新密码</span>
+        <NInput v-model:value="confirmPassword" type="password" show-password-on="click" placeholder="再次输入新密码" :disabled="passwordSaving" />
+      </label>
+      <div class="info-box">
+        <AppIcon name="info" :size="15" />
+        <span>修改成功后，其他设备上的登录会话会全部失效，当前设备保持登录。</span>
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <NButton :disabled="profileSaving || passwordSaving" @click="profileOpen = false">关闭</NButton>
+        <NButton attr-type="submit" type="primary" :loading="passwordSaving" :disabled="profileSaving">确认修改</NButton>
+      </div>
+    </form>
   </NModal>
 </template>

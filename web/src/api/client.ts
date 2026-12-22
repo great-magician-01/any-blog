@@ -9,7 +9,8 @@ export const api = axios.create({
 api.interceptors.response.use(
   (response) => response,
   (error: AxiosError) => {
-    if (error.response?.status === 401) {
+    // /auth/me 是路由守卫的登录态探测：其 401 由 fetchMe 与路由守卫统一跳转，避免重复 replace 覆盖 redirect
+    if (error.response?.status === 401 && error.config?.url !== '/auth/me') {
       window.dispatchEvent(new CustomEvent('auth:unauthorized'))
     }
     return Promise.reject(error)
