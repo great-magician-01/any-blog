@@ -3,7 +3,7 @@ import { nextTick, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { api, errorMessage } from '../api/client'
 import { ACCEPT_ALL, ACCEPT_IMAGE, isAllowedFile, pickFile, pickFiles, uploadAttachment, type UploadResult } from '../api/upload'
-import { renderMath } from '../utils/katex'
+import { enhanceRenderedContent } from '../utils/content'
 
 const props = defineProps<{ modelValue: string; placeholder?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -103,7 +103,7 @@ async function loadPreview() {
     const { data } = await api.post<{ html: string }>('/preview', { format: 'md', content: props.modelValue })
     previewHTML.value = data.html
     await nextTick()
-    renderMath(previewEl.value)
+    enhanceRenderedContent(previewEl.value)
   } catch (error) {
     previewHTML.value = '<p>' + errorMessage(error, '预览失败') + '</p>'
   } finally {

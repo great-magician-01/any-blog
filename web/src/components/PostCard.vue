@@ -3,17 +3,20 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { PostSummary } from '../api/types'
 import { formatDate } from '../utils/format'
+import { categoryToneClass } from '../utils/category'
 
 const props = defineProps<{ post: PostSummary }>()
 
 const cardStyle = computed<Record<string, string> | undefined>(() =>
-  props.post.category ? { '--cat': props.post.category.color } : undefined,
+  props.post.category && !categoryToneClass(props.post.category.slug)
+    ? { '--cat': props.post.category.color }
+    : undefined,
 )
 const dateText = computed(() => formatDate(props.post.published_at || props.post.updated_at))
 </script>
 
 <template>
-  <article class="post-card" :style="cardStyle">
+  <article class="post-card" :class="categoryToneClass(post.category?.slug)" :style="cardStyle">
     <RouterLink :to="{ name: 'post', params: { slug: post.slug } }">
       <div v-if="post.cover_url" class="cover-img">
         <img :src="post.cover_url" :alt="post.title" loading="lazy">
