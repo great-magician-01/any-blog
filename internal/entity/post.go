@@ -66,10 +66,10 @@ type PostInput struct {
 	ReadingMinutes int
 }
 
-// PostCursor 是已发布文章列表的游标分页位置。
+// PostCursor 是列表分页位置（已发布按发布时间、草稿按更新时间排序）。
 type PostCursor struct {
-	PublishedAt time.Time
-	ID          int64
+	Time time.Time
+	ID   int64
 }
 
 // ListParams 对应列表查询；Before 由 service 解析 Cursor 后填充给 store。

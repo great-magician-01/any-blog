@@ -121,6 +121,93 @@ func TestListNormalizesParamsAndPaginates(t *testing.T) {
 	}
 }
 
+func TestListDraftCursorPagination(t *testing.T) {
+	t1 := time.Date(2026, 12, 20, 12, 0, 1, 123456000, time.UTC)
+	t0 := t1.Add(-time.Minute)
+	// 前两条草稿 updated_at 相同，验证游标带 id 决胜翻页
+	items := []entity.PostSummary{
+		{ID: 3, Status: entity.StatusDraft, PublishedAt: nil, UpdatedAt: t1},
+		{ID: 2, Status: entity.StatusDraft, PublishedAt: nil, UpdatedAt: t1},
+		{ID: 1, Status: entity.StatusDraft, PublishedAt: nil, UpdatedAt: t0},
+	}
+	store := &fakePostStore{items: items, total: 55}
+	svc := New(store)
+
+	result, err := svc.List(context.Background(), entity.ListParams{Status: entity.StatusDraft, Limit: 2})
+	if err != nil {
+		t.Fatalf("draft page: %v", err)
+	}
+	if len(result.Items) != 2 || result.Total != 55 || result.NextCursor == "" {
+		t.Fatalf("draft page result = %+v", result)
+	}
+	ts, id, err := decodeCursor(result.NextCursor)
+	if err != nil || id != 2 || !ts.Equal(t1) {
+		t.Fatalf("draft cursor decoded = %v, %d, %v", ts, id, err)
+	}
+
+	store.items = items[2:]
+	nextPage, err := svc.List(context.Background(), entity.ListParams{Status: entity.StatusDraft, Limit: 2, Cursor: result.NextCursor})
+	if err != nil {
+		t.Fatalf("draft next page: %v", err)
+	}
+	if store.lastParams.Before == nil || store.lastParams.Before.ID != 2 || !store.lastParams.Before.Time.Equal(t1) {
+		t.Fatalf("draft Before = %+v", store.lastParams.Before)
+	}
+	if len(nextPage.Items) != 1 || nextPage.NextCursor != "" || nextPage.Total != 55 {
+		t.Fatalf("draft next page result = %+v", nextPage)
+	}
+
+	_, err = svc.List(context.Background(), entity.ListParams{Status: entity.StatusDraft, Cursor: "!!!"})
+	var apiErr *entity.APIError
+	if !errors.As(err, &apiErr) || apiErr.Status != 400 || apiErr.Message != "无效的分页游标" {
+		t.Fatalf("invalid draft cursor err = %v", err)
+	}
+}
+
+func TestEncodeCursorTruncatesToMicrosecond(t *testing.T) {
+	in := time.Date(2026, 12, 20, 12, 0, 0, 123456789, time.FixedZone("CST", 8*3600))
+	got, id, err := decodeCursor(encodeCursor(in, 42))
+	if err != nil || id != 42 {
+		t.Fatalf("decode err=%v id=%d", err, id)
+	}
+	if got.Nanosecond() != 123456000 || !got.Equal(in.Truncate(time.Microsecond)) {
+		t.Fatalf("got time = %v, want %v", got, in.Truncate(time.Microsecond))
+	}
+}
+
+func TestListCursorSQLClauses(t *testing.T) {
+	t1 := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	if got := listOrderClause(entity.StatusDraft); got != "p.updated_at DESC, p.id DESC" {
+		t.Fatalf("draft order = %q", got)
+	}
+	if got := listOrderClause(entity.StatusPublished); got != "p.published_at DESC, p.id DESC" {
+		t.Fatalf("published order = %q", got)
+	}
+
+	// 带关键词过滤时 args 已有 1 个参数，游标两个参数应占 $2、$3
+	base := entity.ListParams{Status: entity.StatusDraft, Query: "词"}
+	_, baseArgs := buildFilters(base)
+	draftParams := base
+	draftParams.Before = &entity.PostCursor{Time: t1, ID: 42}
+	args := append([]any(nil), baseArgs...)
+	clause := appendCursorFilter(draftParams, &args)
+	if clause != "(p.updated_at, p.id) < ($2, $3)" || len(args) != 3 || args[1] != t1 || args[2] != int64(42) {
+		t.Fatalf("draft clause=%q args=%v", clause, args)
+	}
+
+	noBeforeArgs := []any{}
+	if got := appendCursorFilter(base, &noBeforeArgs); got != "" || len(noBeforeArgs) != 0 {
+		t.Fatalf("nil Before should add nothing: %q %v", got, noBeforeArgs)
+	}
+
+	pubParams := entity.ListParams{Status: entity.StatusPublished, Before: &entity.PostCursor{Time: t1, ID: 9}}
+	pubArgs := []any{}
+	pubClause := appendCursorFilter(pubParams, &pubArgs)
+	if pubClause != "(p.published_at, p.id) < ($1, $2)" || len(pubArgs) != 2 {
+		t.Fatalf("published clause=%q args=%v", pubClause, pubArgs)
+	}
+}
+
 func TestListRejectsInvalidCursor(t *testing.T) {
 	svc := New(&fakePostStore{})
 	_, err := svc.List(context.Background(), entity.ListParams{Status: entity.StatusPublished, Cursor: "!!!"})

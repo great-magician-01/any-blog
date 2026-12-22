@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
 import AppFooter from '../components/AppFooter.vue'
@@ -73,6 +73,7 @@ function goBack() {
 }
 
 watch(() => route.params.slug, load, { immediate: true })
+onBeforeUnmount(() => { loadSeq += 1 })
 </script>
 
 <template>

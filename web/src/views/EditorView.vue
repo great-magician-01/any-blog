@@ -178,7 +178,7 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
 }
 
 onBeforeRouteLeave((to) => {
-  if (allowNextLeave.value || !isDirty.value || saving.value) return true
+  if (allowNextLeave.value || !isDirty.value) return true
   dialog.warning({
     title: '有未保存的修改',
     content: '离开后未保存的内容会丢失。确定要离开编辑器吗？',

@@ -35,12 +35,12 @@ func (s *Service) List(ctx context.Context, params entity.ListParams) (*entity.L
 	if params.Limit > maxLimit {
 		params.Limit = maxLimit
 	}
-	if params.Status != entity.StatusDraft && params.Cursor != "" {
+	if params.Cursor != "" {
 		ts, id, err := decodeCursor(params.Cursor)
 		if err != nil {
 			return nil, entity.BadRequest("invalid_cursor", "无效的分页游标")
 		}
-		params.Before = &entity.PostCursor{PublishedAt: ts, ID: id}
+		params.Before = &entity.PostCursor{Time: ts, ID: id}
 	}
 
 	items, total, err := s.store.List(ctx, params)
@@ -51,7 +51,9 @@ func (s *Service) List(ctx context.Context, params entity.ListParams) (*entity.L
 	if len(items) > params.Limit {
 		items = items[:params.Limit]
 		last := items[len(items)-1]
-		if last.PublishedAt != nil {
+		if params.Status == entity.StatusDraft {
+			next = encodeCursor(last.UpdatedAt, last.ID)
+		} else if last.PublishedAt != nil {
 			next = encodeCursor(*last.PublishedAt, last.ID)
 		}
 	}

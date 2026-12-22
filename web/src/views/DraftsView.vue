@@ -45,6 +45,13 @@ function goEdit(item: PostSummary) {
   void router.push({ name: 'editor', params: { slug: item.slug } })
 }
 
+function onRowKeydown(event: KeyboardEvent, item: PostSummary) {
+  // 只处理行本身聚焦时的回车，避免吞掉内部「预览 / 编辑」控件的键盘激活
+  if (event.target !== event.currentTarget) return
+  event.preventDefault()
+  goEdit(item)
+}
+
 onMounted(() => { void load(true) })
 </script>
 
@@ -96,7 +103,7 @@ onMounted(() => { void load(true) })
             role="link"
             :aria-label="'编辑草稿 ' + item.title"
             @click="goEdit(item)"
-            @keydown.enter.prevent="goEdit(item)"
+            @keydown.enter="onRowKeydown($event, item)"
           >
             <div class="draft-main">
               <h3>{{ item.title }}</h3>

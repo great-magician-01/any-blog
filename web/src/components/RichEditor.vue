@@ -217,6 +217,7 @@ function isActive(name: string, attrs?: Record<string, unknown>) {
 
 const currentBlock = computed(() => {
   void stateTick.value
+  if (isActive('heading', { level: 1 })) return 'h1'
   if (isActive('heading', { level: 2 })) return 'h2'
   if (isActive('heading', { level: 3 })) return 'h3'
   return 'p'
@@ -226,7 +227,8 @@ function applyBlock(event: Event) {
   const value = (event.target as HTMLSelectElement).value
   const chain = editor.value?.chain().focus()
   if (!chain) return
-  if (value === 'h2') chain.toggleHeading({ level: 2 }).run()
+  if (value === 'h1') chain.toggleHeading({ level: 1 }).run()
+  else if (value === 'h2') chain.toggleHeading({ level: 2 }).run()
   else if (value === 'h3') chain.toggleHeading({ level: 3 }).run()
   else chain.setParagraph().run()
 }
@@ -241,6 +243,7 @@ function insertTaskList() {
     <div class="fmt-toolbar rich-fmt-toolbar" role="toolbar" aria-label="富文本格式工具栏">
       <select class="block-select" :value="currentBlock" aria-label="段落样式" @change="applyBlock">
         <option value="p">正文</option>
+        <option value="h1">标题 1</option>
         <option value="h2">标题 2</option>
         <option value="h3">标题 3</option>
       </select>
