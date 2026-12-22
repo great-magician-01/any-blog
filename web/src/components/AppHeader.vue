@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { NButton, NDrawer, NDrawerContent, NInput, NModal, useMessage } from 'naive-ui'
 import { useThemeStore } from '../stores/theme'
 import { useMetaStore } from '../stores/meta'
-import { NButton, NInput, NModal, useMessage } from 'naive-ui'
 import { useAuthStore } from '../stores/auth'
 import { errorMessage } from '../api/client'
+import AppIcon from './AppIcon.vue'
 
 const theme = useThemeStore()
 const meta = useMetaStore()
@@ -14,7 +15,13 @@ const router = useRouter()
 const route = useRoute()
 
 const menuOpen = ref(false)
-const keyword = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const accountOpen = ref(false)
+const mobileSearchOpen = ref(false)
+const accountRoot = ref<HTMLElement | null>(null)
+const desktopSearchInput = ref<HTMLInputElement | null>(null)
+const mobileSearchInput = ref<HTMLInputElement | null>(null)
+const keyword = ref('')
+
 const profileOpen = ref(false)
 const displayName = ref('')
 const profileSaving = ref(false)
@@ -24,24 +31,90 @@ const confirmPassword = ref('')
 const passwordSaving = ref(false)
 const message = useMessage()
 
-const isHome = computed(() => route.name === 'home')
 const accountName = computed(() => auth.user?.display_name || auth.user?.username || '账号')
-const currentCategory = computed(() =>
-  route.name === 'category' ? String(route.params.slug) : '',
+const avatarText = computed(() => Array.from(accountName.value.trim())[0]?.toUpperCase() || '随')
+const isArticleSection = computed(() => ['home', 'category', 'tag', 'search'].includes(String(route.name)))
+const isHome = computed(() => route.name === 'home')
+const isDrafts = computed(() => route.name === 'drafts')
+const activeTagSlug = computed(() => (route.name === 'tag' ? String(route.params.slug || '') : ''))
+
+watch(
+  () => route.query.q,
+  (val) => { keyword.value = typeof val === 'string' ? val : '' },
+  { immediate: true },
+)
+
+watch(
+  () => route.fullPath,
+  () => {
+    menuOpen.value = false
+    accountOpen.value = false
+    mobileSearchOpen.value = false
+  },
 )
 
 onMounted(() => {
   meta.load().catch(() => undefined)
+  document.addEventListener('click', onDocumentClick)
+  window.addEventListener('keydown', onKeydown)
 })
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick)
+  window.removeEventListener('keydown', onKeydown)
+})
+
+function onDocumentClick(event: MouseEvent) {
+  const target = event.target as Node | null
+  if (target && accountRoot.value && !accountRoot.value.contains(target)) {
+    accountOpen.value = false
+  }
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    const input = desktopSearchInput.value
+    if (input && input.offsetParent !== null) {
+      input.focus()
+      input.select()
+    } else {
+      mobileSearchOpen.value = true
+      void nextTick(() => mobileSearchInput.value?.focus())
+    }
+    return
+  }
+  if (event.key === 'Escape') {
+    menuOpen.value = false
+    accountOpen.value = false
+    mobileSearchOpen.value = false
+  }
+}
 
 function submitSearch() {
   const q = keyword.value.trim()
-  if (!q) return
   menuOpen.value = false
-  router.push({ name: 'search', query: { q } })
+  mobileSearchOpen.value = false
+  if (!q) {
+    if (route.name === 'search') void router.push({ name: 'home' })
+    return
+  }
+  void router.push({ name: 'search', query: { q } })
+}
+
+function clearSearch() {
+  keyword.value = ''
+  if (route.name === 'search') void router.push({ name: 'home' })
+  desktopSearchInput.value?.focus()
+}
+
+function toggleMobileSearch() {
+  mobileSearchOpen.value = !mobileSearchOpen.value
+  if (mobileSearchOpen.value) void nextTick(() => mobileSearchInput.value?.focus())
 }
 
 function openProfile() {
+  accountOpen.value = false
   menuOpen.value = false
   displayName.value = auth.user?.display_name || ''
   oldPassword.value = ''
@@ -109,165 +182,203 @@ async function changePassword() {
 }
 
 async function logout() {
+  accountOpen.value = false
   profileOpen.value = false
   menuOpen.value = false
   await auth.logout()
-  router.replace({ name: 'login' })
+  void router.replace({ name: 'login' })
 }
 </script>
 
 <template>
-  <header class="header-blur sticky top-0 z-30 border-b border-line backdrop-blur-md">
-    <div class="mx-auto flex h-16 max-w-[1280px] items-center gap-5 px-5 lg:gap-7 lg:px-6">
-      <RouterLink to="/" class="flex flex-none items-center gap-2.5" @click="menuOpen = false">
-        <span class="grid h-[30px] w-[30px] place-items-center rounded-full bg-ink font-serif text-sm text-paper">随</span>
-        <span class="flex flex-col leading-none">
-          <span class="text-[15.5px] font-semibold tracking-wide text-ink">随记</span>
-          <span class="mt-1 font-mono text-[9px] uppercase tracking-[.2em] text-muted">Suiji Notes</span>
+  <header class="app-header header-blur backdrop-blur-md">
+    <div class="app-header-inner">
+      <RouterLink to="/" class="brand" aria-label="随记首页">
+        <span class="brand-mark">随</span>
+        <span class="brand-text">
+          <span class="brand-name">随记</span>
+          <span class="brand-sub">SUIJI NOTES</span>
         </span>
       </RouterLink>
 
-      <nav class="hidden min-w-0 items-center gap-1 lg:flex">
-        <RouterLink
-          to="/"
-          class="whitespace-nowrap rounded-[7px] px-2.5 py-1.5 text-[13.2px] transition"
-          :class="isHome ? 'bg-accent-soft font-semibold text-accent' : 'text-ink-2 hover:bg-surface-2 hover:text-ink'"
-        >首页</RouterLink>
-        <RouterLink
-          v-for="category in meta.categories"
-          :key="category.id"
-          :to="{ name: 'category', params: { slug: category.slug } }"
-          class="whitespace-nowrap rounded-[7px] px-2.5 py-1.5 text-[13.2px] transition"
-          :class="currentCategory === category.slug ? 'bg-accent-soft font-semibold text-accent' : 'text-ink-2 hover:bg-surface-2 hover:text-ink'"
-        >{{ category.name }}</RouterLink>
+      <nav class="top-nav" aria-label="主导航">
+        <RouterLink to="/" :class="{ on: isArticleSection }" :aria-current="isArticleSection ? 'page' : undefined">文章</RouterLink>
+        <RouterLink to="/drafts" :class="{ on: isDrafts }" :aria-current="isDrafts ? 'page' : undefined">草稿箱</RouterLink>
       </nav>
 
-      <div class="ml-auto flex items-center gap-2">
-        <form class="hidden lg:block" @submit.prevent="submitSearch">
-          <label class="flex h-[34px] w-[200px] items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-muted transition focus-within:border-accent">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
-              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.2-3.2" />
-            </svg>
-            <input
-              v-model="keyword"
-              type="search"
-              placeholder="搜索文章…"
-              class="min-w-0 flex-1 bg-transparent text-[12.5px] text-ink outline-none placeholder:text-muted"
-            >
-          </label>
+      <div class="head-right">
+        <form class="header-search" role="search" @submit.prevent="submitSearch">
+          <AppIcon name="search" :size="15" />
+          <input
+            ref="desktopSearchInput"
+            v-model="keyword"
+            type="search"
+            placeholder="搜索文章…"
+            aria-label="搜索文章"
+          >
+          <button v-if="keyword" type="button" class="search-clear" aria-label="清空搜索" @click="clearSearch">
+            <AppIcon name="x" :size="13" />
+          </button>
+          <kbd v-else>Ctrl K</kbd>
         </form>
 
         <button
           type="button"
-          class="grid h-[34px] w-[34px] place-items-center rounded-lg border border-transparent text-ink-2 transition hover:border-line hover:bg-surface hover:text-ink"
-          aria-label="切换深浅色"
-          @click="theme.toggle()"
+          class="icon-btn search-trigger"
+          aria-label="搜索"
+          :aria-expanded="mobileSearchOpen"
+          @click="toggleMobileSearch"
         >
-          <svg v-if="!theme.dark" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.6 6.6 0 0 0 9.8 9.8Z" />
-          </svg>
-          <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" />
-          </svg>
+          <AppIcon name="search" :size="17" />
         </button>
+
+        <button type="button" class="icon-btn" aria-label="切换深浅色" @click="theme.toggle()">
+          <AppIcon :name="theme.dark ? 'sun' : 'moon'" :size="16" />
+        </button>
+
+        <RouterLink to="/editor" class="btn btn-primary head-write">
+          <AppIcon name="plus" :size="15" />
+          写新文章
+        </RouterLink>
+
+        <div ref="accountRoot" class="account-wrap">
+          <button
+            type="button"
+            class="account-btn"
+            :class="{ open: accountOpen }"
+            :aria-expanded="accountOpen"
+            aria-haspopup="menu"
+            title="账号菜单"
+            @click.stop="accountOpen = !accountOpen"
+          >
+            <span class="avatar-dot">{{ avatarText }}</span>
+            <span class="name">{{ accountName }}</span>
+            <AppIcon name="chevron-down" :size="13" />
+          </button>
+          <div v-if="accountOpen" class="menu-pop" role="menu">
+            <button type="button" role="menuitem" @click="openProfile">
+              <AppIcon name="settings" :size="15" />
+              账号设置
+            </button>
+            <button type="button" role="menuitem" @click="accountOpen = false; router.push('/drafts')">
+              <AppIcon name="file" :size="15" />
+              草稿箱
+            </button>
+            <div class="mp-sep" />
+            <button type="button" role="menuitem" class="danger" @click="logout">
+              <AppIcon name="logout" :size="15" />
+              退出登录
+            </button>
+          </div>
+        </div>
 
         <button
           type="button"
-          class="hidden h-[34px] max-w-[180px] items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-[12px] text-ink-2 transition hover:border-line hover:bg-surface hover:text-ink lg:flex"
-          title="修改显示名称"
-          @click="openProfile"
-        >
-          <svg class="flex-none" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="8" r="3.5" /><path d="M5 20c.7-4 3.1-6 7-6s6.3 2 7 6" />
-          </svg>
-          <span class="truncate">{{ accountName }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="hidden h-[34px] items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-[12px] text-ink-2 transition hover:border-line hover:bg-surface hover:text-ink lg:flex"
-          @click="logout"
-        >
-          退出
-        </button>
-
-        <button
-          type="button"
-          class="grid h-[34px] w-[34px] place-items-center rounded-lg border border-transparent text-ink-2 transition hover:border-line hover:bg-surface hover:text-ink lg:hidden"
+          class="icon-btn mobile-menu-btn"
           aria-label="菜单"
+          :aria-expanded="menuOpen"
           @click="menuOpen = !menuOpen"
         >
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-            <path d="M4 7h16M4 12h16M4 17h10" />
-          </svg>
+          <AppIcon name="menu" :size="18" />
         </button>
       </div>
     </div>
 
-    <div v-if="menuOpen" class="border-t border-line px-4 pb-4 lg:hidden">
-      <form class="py-3" @submit.prevent="submitSearch">
+    <div v-if="mobileSearchOpen" class="mobile-search-bar">
+      <form class="header-search mobile-search-form" role="search" @submit.prevent="submitSearch">
+        <AppIcon name="search" :size="15" />
         <input
+          ref="mobileSearchInput"
           v-model="keyword"
           type="search"
-          placeholder="搜索文章…"
-          class="h-10 w-full rounded-lg border border-line bg-surface px-3 text-[13px] text-ink outline-none placeholder:text-muted focus:border-accent"
+          placeholder="输入关键词后回车搜索…"
+          aria-label="搜索文章"
         >
+        <button type="button" class="search-clear" aria-label="关闭搜索栏" @click="mobileSearchOpen = false">
+          <AppIcon name="x" :size="13" />
+        </button>
       </form>
-      <div class="flex flex-wrap gap-1.5">
-        <RouterLink
-          to="/"
-          class="rounded-lg px-3 py-2 text-[13px]"
-          :class="isHome ? 'bg-accent-soft font-semibold text-accent' : 'bg-surface-2 text-ink-2'"
-          @click="menuOpen = false"
-        >首页</RouterLink>
-        <RouterLink
-          v-for="category in meta.categories"
-          :key="category.id"
-          :to="{ name: 'category', params: { slug: category.slug } }"
-          class="rounded-lg px-3 py-2 text-[13px]"
-          :class="currentCategory === category.slug ? 'bg-accent-soft font-semibold text-accent' : 'bg-surface-2 text-ink-2'"
-          @click="menuOpen = false"
-        >{{ category.name }}</RouterLink>
-      </div>
-      <div class="mt-3 flex items-center gap-4">
-        <button type="button" class="max-w-[220px] truncate text-[12px] text-muted" @click="openProfile">账号设置（{{ accountName }}）</button>
-        <button type="button" class="text-[12px] text-muted" @click="logout">退出登录</button>
-      </div>
     </div>
   </header>
+
+  <NDrawer v-model:show="menuOpen" placement="right" :width="320">
+    <NDrawerContent title="导航与标签" closable>
+      <form class="header-search mb-4" style="width: 100%; display: flex" role="search" @submit.prevent="submitSearch">
+        <AppIcon name="search" :size="15" />
+        <input v-model="keyword" type="search" placeholder="搜索文章…" aria-label="搜索文章">
+      </form>
+
+      <p class="drawer-sec-title">页面</p>
+      <div class="drawer-links">
+        <button type="button" :style="isHome ? 'background: var(--accent-soft); color: var(--accent-ink); font-weight: 600' : ''" @click="menuOpen = false; router.push('/')">
+          <AppIcon name="file" :size="16" />
+          全部文章
+        </button>
+        <button type="button" :style="isDrafts ? 'background: var(--accent-soft); color: var(--accent-ink); font-weight: 600' : ''" @click="menuOpen = false; router.push('/drafts')">
+          <AppIcon name="edit" :size="16" />
+          草稿箱{{ meta.draftCount !== null ? '（' + meta.draftCount + '）' : '' }}
+        </button>
+      </div>
+
+      <template v-if="meta.tags.length">
+        <p class="drawer-sec-title">标签</p>
+        <div class="tag-cloud">
+          <RouterLink
+            v-for="tag in meta.tags"
+            :key="tag.id"
+            :to="{ name: 'tag', params: { slug: tag.slug } }"
+            class="chip-tag"
+            :class="{ on: activeTagSlug === tag.slug }"
+            @click="menuOpen = false"
+          >{{ tag.name }}</RouterLink>
+        </div>
+      </template>
+
+      <div class="drawer-divider" />
+      <div class="drawer-links">
+        <button type="button" @click="openProfile">
+          <AppIcon name="user" :size="16" />
+          账号设置（{{ accountName }}）
+        </button>
+        <button type="button" style="color: var(--danger)" @click="logout">
+          <AppIcon name="logout" :size="16" />
+          退出登录
+        </button>
+      </div>
+    </NDrawerContent>
+  </NDrawer>
 
   <NModal
     v-model:show="profileOpen"
     preset="card"
     title="账号设置"
-    :style="{ width: '400px', maxWidth: '92vw' }"
+    :style="{ width: '420px', maxWidth: '92vw' }"
     :closable="!profileSaving && !passwordSaving"
     :mask-closable="!profileSaving && !passwordSaving"
     :close-on-esc="!profileSaving && !passwordSaving"
   >
     <div class="max-h-[76vh] space-y-6 overflow-y-auto pr-1">
-      <form class="space-y-5" @submit.prevent="saveDisplayName">
-      <label class="block">
-        <span class="mb-2 block text-[13px] text-ink-2">用户名</span>
-        <NInput :value="auth.user?.username" disabled />
-      </label>
-      <label class="block">
-        <span class="mb-2 block text-[13px] text-ink-2">显示名称</span>
-        <NInput
-          v-model:value="displayName"
-          placeholder="请输入显示名称"
-          maxlength="50"
-          :count-graphemes="countDisplayNameCharacters"
-          show-count
-          autofocus
-          :disabled="profileSaving"
-        />
-      </label>
-      <div class="flex justify-end gap-2">
-        <NButton :disabled="profileSaving || passwordSaving" @click="profileOpen = false">取消</NButton>
-        <NButton attr-type="submit" type="primary" :loading="profileSaving">保存</NButton>
-      </div>
+      <form class="space-y-4" @submit.prevent="saveDisplayName">
+        <label class="block">
+          <span class="mb-2 block text-[13px] text-ink-2">用户名</span>
+          <NInput :value="auth.user?.username" disabled />
+        </label>
+        <label class="block">
+          <span class="mb-2 block text-[13px] text-ink-2">显示名称</span>
+          <NInput
+            v-model:value="displayName"
+            placeholder="请输入显示名称"
+            maxlength="50"
+            :count-graphemes="countDisplayNameCharacters"
+            show-count
+            autofocus
+            :disabled="profileSaving"
+          />
+        </label>
+        <div class="flex justify-end gap-2">
+          <NButton :disabled="profileSaving || passwordSaving" @click="profileOpen = false">取消</NButton>
+          <NButton attr-type="submit" type="primary" :loading="profileSaving">保存</NButton>
+        </div>
       </form>
 
       <div class="border-t border-line" />
@@ -276,39 +387,19 @@ async function logout() {
         <p class="text-[13px] font-medium text-ink">修改密码</p>
         <label class="block">
           <span class="mb-2 block text-[13px] text-ink-2">当前密码</span>
-          <NInput
-            v-model:value="oldPassword"
-            type="password"
-            show-password-on="click"
-            placeholder="请输入当前密码"
-            :disabled="passwordSaving"
-          />
+          <NInput v-model:value="oldPassword" type="password" show-password-on="click" placeholder="请输入当前密码" :disabled="passwordSaving" />
         </label>
         <label class="block">
           <span class="mb-2 block text-[13px] text-ink-2">新密码</span>
-          <NInput
-            v-model:value="newPassword"
-            type="password"
-            show-password-on="click"
-            placeholder="至少 12 个字符"
-            :disabled="passwordSaving"
-          />
+          <NInput v-model:value="newPassword" type="password" show-password-on="click" placeholder="至少 12 个字符" :disabled="passwordSaving" />
         </label>
         <label class="block">
           <span class="mb-2 block text-[13px] text-ink-2">确认新密码</span>
-          <NInput
-            v-model:value="confirmPassword"
-            type="password"
-            show-password-on="click"
-            placeholder="再次输入新密码"
-            :disabled="passwordSaving"
-          />
+          <NInput v-model:value="confirmPassword" type="password" show-password-on="click" placeholder="再次输入新密码" :disabled="passwordSaving" />
         </label>
-        <p class="text-[11px] leading-relaxed text-muted">
-          修改成功后，其他设备上的登录会话会全部失效。
-        </p>
+        <p class="text-[11.5px] leading-relaxed text-muted">修改成功后，其他设备上的登录会话会全部失效。</p>
         <div class="flex justify-end">
-          <NButton attr-type="submit" type="primary" :loading="passwordSaving">修改密码</NButton>
+          <NButton attr-type="submit" type="primary" :loading="passwordSaving" :disabled="profileSaving">修改密码</NButton>
         </div>
       </form>
     </div>
