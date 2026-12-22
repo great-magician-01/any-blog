@@ -5,7 +5,8 @@ import AppHeader from '../components/AppHeader.vue'
 import { api, errorMessage } from '../api/client'
 import type { Post } from '../api/types'
 import { formatDate } from '../utils/format'
-import { renderMath } from '../utils/katex'
+import { enhanceRenderedContent } from '../utils/content'
+import { categoryToneClass } from '../utils/category'
 
 const route = useRoute()
 const post = ref<Post | null>(null)
@@ -23,7 +24,7 @@ async function load() {
     post.value = data
     loading.value = false
     await nextTick()
-    renderMath(contentEl.value)
+    enhanceRenderedContent(contentEl.value)
   } catch (err) {
     error.value = errorMessage(err, '文章加载失败')
     post.value = null
@@ -50,10 +51,8 @@ watch(() => route.params.slug, load, { immediate: true })
           <RouterLink
             v-if="post.category"
             :to="{ name: 'category', params: { slug: post.category.slug } }"
-            class="inline-flex items-center gap-1.5 rounded-full px-2 py-1"
-            :style="{ color: post.category.color, background: 'color-mix(in srgb, ' + post.category.color + ' 10%, transparent)' }"
+            :class="['cat-pill', categoryToneClass(post.category.slug)]"
           >
-            <span class="h-[5px] w-[5px] rounded-full" :style="{ background: post.category.color }" />
             {{ post.category.name }}
           </RouterLink>
           <span>{{ formatDate(post.published_at) }}</span>

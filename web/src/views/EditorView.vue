@@ -8,7 +8,7 @@ import MarkdownEditor from '../components/MarkdownEditor.vue'
 import { api, errorMessage } from '../api/client'
 import type { DisplayFormat, Post, PostInput, PostStatus } from '../api/types'
 import { useMetaStore } from '../stores/meta'
-import { renderMath } from '../utils/katex'
+import { enhanceRenderedContent } from '../utils/content'
 
 const route = useRoute()
 const router = useRouter()
@@ -138,7 +138,7 @@ async function openPreview() {
     })
     previewHTML.value = data.html
     await nextTick()
-    renderMath(previewEl.value)
+    enhanceRenderedContent(previewEl.value)
   } catch (err) {
     previewHTML.value = '<p>' + errorMessage(err, '预览失败') + '</p>'
   } finally {
@@ -269,7 +269,7 @@ async function remove() {
       preset="card"
       title="预览"
       :style="{ width: '760px', maxWidth: '94vw' }"
-      @after-enter="renderMath(previewEl)"
+      @after-enter="enhanceRenderedContent(previewEl)"
     >
       <p v-if="previewLoading" class="text-[12px] text-muted">正在渲染…</p>
       <div ref="previewEl" class="prose max-h-[70vh] overflow-y-auto" v-html="previewHTML" />

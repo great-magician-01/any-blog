@@ -94,7 +94,7 @@ func RenderMarkdown(src string) string {
 
 // SanitizeHTML 清洗富文本编辑器产出的 HTML，并给保留的 iframe 统一加上 sandbox。
 func SanitizeHTML(src string) string {
-	return hardenIframes(sanitizer.Sanitize(src))
+	return hardenIframes(normalizeTaskLists(sanitizer.Sanitize(src)))
 }
 
 // hardenIframes 给白名单内嵌视频注入固定 sandbox，不保留调用方传入的 sandbox 属性。
