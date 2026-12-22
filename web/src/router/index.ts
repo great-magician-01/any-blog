@@ -33,4 +33,18 @@ router.beforeEach(async (to) => {
   return true
 })
 
+router.afterEach((to) => {
+  const titles: Record<string, string> = {
+    login: '登录 · 随记',
+    home: '随记',
+    category: '分类 · 随记',
+    tag: '标签 · 随记',
+    search: '搜索 · 随记',
+    post: '文章 · 随记',
+    editor: '编辑文章 · 随记',
+    drafts: '草稿箱 · 随记',
+  }
+  document.title = titles[String(to.name)] || '随记'
+})
+
 export default router

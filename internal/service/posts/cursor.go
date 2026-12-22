@@ -9,7 +9,8 @@ import (
 )
 
 func encodeCursor(t time.Time, id int64) string {
-	raw := t.Format(time.RFC3339Nano) + "|" + strconv.FormatInt(id, 10)
+	// Postgres timestamptz 精度为微秒，截断后编码保证游标与数据库比较值一致
+	raw := t.Truncate(time.Microsecond).Format(time.RFC3339Nano) + "|" + strconv.FormatInt(id, 10)
 	return base64.RawURLEncoding.EncodeToString([]byte(raw))
 }
 

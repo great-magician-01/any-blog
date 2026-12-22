@@ -37,13 +37,9 @@ func (s *Store) List(ctx context.Context, params entity.ListParams) ([]entity.Po
 		return nil, 0, err
 	}
 
-	order := "p.published_at DESC, p.id DESC"
-	if params.Status == entity.StatusDraft {
-		order = "p.updated_at DESC"
-	}
-	if params.Status != entity.StatusDraft && params.Before != nil {
-		args = append(args, params.Before.PublishedAt, params.Before.ID)
-		where = append(where, fmt.Sprintf("(p.published_at, p.id) < ($%d, $%d)", len(args)-1, len(args)))
+	order := listOrderClause(params.Status)
+	if clause := appendCursorFilter(params, &args); clause != "" {
+		where = append(where, clause)
 	}
 	args = append(args, params.Limit+1)
 
@@ -264,6 +260,27 @@ func setTags(ctx context.Context, tx pgx.Tx, postID int64, names []string) error
 		}
 	}
 	return nil
+}
+
+// listOrderClause 草稿按更新时间倒序、已发布按发布时间倒序，均带 id 保证分页顺序稳定。
+func listOrderClause(status string) string {
+	if status == entity.StatusDraft {
+		return "p.updated_at DESC, p.id DESC"
+	}
+	return "p.published_at DESC, p.id DESC"
+}
+
+// appendCursorFilter 把游标参数追加到 args 末尾并返回对应的位置条件（占位符编号与追加后的参数位置一致）。
+func appendCursorFilter(params entity.ListParams, args *[]any) string {
+	if params.Before == nil {
+		return ""
+	}
+	col := "p.published_at"
+	if params.Status == entity.StatusDraft {
+		col = "p.updated_at"
+	}
+	*args = append(*args, params.Before.Time, params.Before.ID)
+	return fmt.Sprintf("(%s, p.id) < ($%d, $%d)", col, len(*args)-1, len(*args))
 }
 
 func buildFilters(params entity.ListParams) ([]string, []any) {

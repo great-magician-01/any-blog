@@ -35,7 +35,7 @@
 - 接口方法只用 `GET` / `POST`，不使用 `PUT` / `PATCH` / `DELETE`；文章更新用 `POST /api/posts/:id`，删除用 `POST /api/posts/:id/delete`
 - 前端：Vue SFC 使用 `<script setup lang="ts">`；TypeScript 开启 `noUnusedLocals` / `noUnusedParameters`
 - 前端未配置格式化工具，沿用现有风格：2 空格缩进、单引号、无分号、尾随逗号（见 `web/src/api/client.ts`）
-- 接口请求统一走 `web/src/api/client.ts` 的 axios 实例（`baseURL: '/api'`，携带 cookie）；401 时派发 `auth:unauthorized` 事件
+- 接口请求统一走 `web/src/api/client.ts` 的 axios 实例（`baseURL: '/api'`，携带 cookie）；401 时派发 `auth:unauthorized` 事件（`GET /auth/me` 登录态探测除外，其 401 由 `fetchMe` 与路由守卫统一跳转，避免覆盖 redirect）
 
 ## Testing instructions
 

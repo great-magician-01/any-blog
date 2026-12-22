@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { EditorContent, Node, mergeAttributes, useEditor } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
@@ -8,6 +8,7 @@ import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table'
 import { NButton, NInput, NModal, useMessage } from 'naive-ui'
+import AppIcon from './AppIcon.vue'
 import { errorMessage } from '../api/client'
 import { ACCEPT_ALL, ACCEPT_IMAGE, isAllowedFile, pickFile, pickFiles, uploadAttachment, type UploadResult } from '../api/upload'
 
@@ -19,6 +20,7 @@ const linkOpen = ref(false)
 const linkUrl = ref('')
 const videoOpen = ref(false)
 const videoUrl = ref('')
+const stateTick = ref(0)
 
 const Iframe = Node.create({
   name: 'iframe',
@@ -39,7 +41,6 @@ const Iframe = Node.create({
   },
 })
 
-// 上传的音视频以原生播放器节点保存，保证重新打开与发布后都不丢失。
 const Video = Node.create({
   name: 'video',
   group: 'block',
@@ -100,6 +101,8 @@ const editor = useEditor({
     Audio,
     Iframe,
   ],
+  onTransaction: () => { stateTick.value += 1 },
+  onSelectionUpdate: () => { stateTick.value += 1 },
   editorProps: {
     attributes: { class: 'tiptap' },
     handleDrop(_view, event) {
@@ -207,35 +210,63 @@ function applyVideo() {
   videoUrl.value = ''
 }
 
-function isActive(name: string) {
-  return editor.value?.isActive(name) ?? false
+function isActive(name: string, attrs?: Record<string, unknown>) {
+  void stateTick.value
+  return editor.value?.isActive(name, attrs) ?? false
+}
+
+const currentBlock = computed(() => {
+  void stateTick.value
+  if (isActive('heading', { level: 1 })) return 'h1'
+  if (isActive('heading', { level: 2 })) return 'h2'
+  if (isActive('heading', { level: 3 })) return 'h3'
+  return 'p'
+})
+
+function applyBlock(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  const chain = editor.value?.chain().focus()
+  if (!chain) return
+  if (value === 'h1') chain.toggleHeading({ level: 1 }).run()
+  else if (value === 'h2') chain.toggleHeading({ level: 2 }).run()
+  else if (value === 'h3') chain.toggleHeading({ level: 3 }).run()
+  else chain.setParagraph().run()
+}
+
+function insertTaskList() {
+  editor.value?.chain().focus().toggleTaskList().run()
 }
 </script>
 
 <template>
-  <div class="overflow-hidden rounded-xl border border-line bg-surface">
-    <div class="flex flex-wrap items-center gap-1 border-b border-line bg-surface-2 px-2 py-1.5">
-      <button type="button" class="tb" :class="isActive('bold') && 'on'" @click="editor?.chain().focus().toggleBold().run()">B</button>
-      <button type="button" class="tb italic" :class="isActive('italic') && 'on'" @click="editor?.chain().focus().toggleItalic().run()">I</button>
-      <button type="button" class="tb line-through" :class="isActive('strike') && 'on'" @click="editor?.chain().focus().toggleStrike().run()">S</button>
-      <span class="tb-sep" />
-      <button type="button" class="tb" :class="isActive('heading') && 'on'" @click="editor?.chain().focus().toggleHeading({ level: 2 }).run()">H2</button>
-      <button type="button" class="tb" @click="editor?.chain().focus().toggleHeading({ level: 3 }).run()">H3</button>
-      <button type="button" class="tb" :class="isActive('bulletList') && 'on'" @click="editor?.chain().focus().toggleBulletList().run()">• 列表</button>
-      <button type="button" class="tb" :class="isActive('orderedList') && 'on'" @click="editor?.chain().focus().toggleOrderedList().run()">1. 列表</button>
-      <button type="button" class="tb" :class="isActive('taskList') && 'on'" @click="editor?.chain().focus().toggleTaskList().run()">☑ 任务</button>
-      <span class="tb-sep" />
-      <button type="button" class="tb" :class="isActive('blockquote') && 'on'" @click="editor?.chain().focus().toggleBlockquote().run()">引用</button>
-      <button type="button" class="tb" :class="isActive('codeBlock') && 'on'" @click="editor?.chain().focus().toggleCodeBlock().run()">代码</button>
-      <button type="button" class="tb" :class="isActive('link') && 'on'" @click="openLink()">链接</button>
-      <button type="button" class="tb" @click="chooseImage()">图片</button>
-      <button type="button" class="tb" @click="chooseAttachment()">附件</button>
-      <button type="button" class="tb" @click="editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()">表格</button>
-      <button type="button" class="tb" @click="videoOpen = true">视频</button>
-      <span class="tb-sep" />
-      <button type="button" class="tb" @click="editor?.chain().focus().undo().run()">撤销</button>
-      <button type="button" class="tb" @click="editor?.chain().focus().redo().run()">重做</button>
-      <button type="button" class="tb" @click="editor?.chain().focus().setHorizontalRule().run()">分割线</button>
+  <div class="editor-pane">
+    <div class="fmt-toolbar rich-fmt-toolbar" role="toolbar" aria-label="富文本格式工具栏">
+      <select class="block-select" :value="currentBlock" aria-label="段落样式" @change="applyBlock">
+        <option value="p">正文</option>
+        <option value="h1">标题 1</option>
+        <option value="h2">标题 2</option>
+        <option value="h3">标题 3</option>
+      </select>
+      <button type="button" class="tool-btn" :class="{ on: isActive('bold') }" title="加粗 (Ctrl+B)" aria-label="加粗" @mousedown.prevent @click="editor?.chain().focus().toggleBold().run()"><AppIcon name="bold" :size="16" /></button>
+      <button type="button" class="tool-btn" :class="{ on: isActive('italic') }" title="斜体 (Ctrl+I)" aria-label="斜体" @mousedown.prevent @click="editor?.chain().focus().toggleItalic().run()"><AppIcon name="italic" :size="16" /></button>
+      <button type="button" class="tool-btn" :class="{ on: isActive('strike') }" title="删除线" aria-label="删除线" @mousedown.prevent @click="editor?.chain().focus().toggleStrike().run()"><AppIcon name="strike" :size="16" /></button>
+      <span class="tool-sep" />
+      <button type="button" class="tool-btn" :class="{ on: isActive('bulletList') }" title="无序列表" aria-label="无序列表" @mousedown.prevent @click="editor?.chain().focus().toggleBulletList().run()"><AppIcon name="ul" :size="16" /></button>
+      <button type="button" class="tool-btn" :class="{ on: isActive('orderedList') }" title="有序列表" aria-label="有序列表" @mousedown.prevent @click="editor?.chain().focus().toggleOrderedList().run()"><AppIcon name="ol" :size="16" /></button>
+      <button type="button" class="tool-btn" :class="{ on: isActive('taskList') }" title="任务列表" aria-label="任务列表" @mousedown.prevent @click="insertTaskList()"><AppIcon name="task" :size="16" /></button>
+      <span class="tool-sep" />
+      <button type="button" class="tool-btn" :class="{ on: isActive('blockquote') }" title="引用" aria-label="引用" @mousedown.prevent @click="editor?.chain().focus().toggleBlockquote().run()"><AppIcon name="quote" :size="16" /></button>
+      <button type="button" class="tool-btn" :class="{ on: isActive('codeBlock') }" title="代码块" aria-label="代码块" @mousedown.prevent @click="editor?.chain().focus().toggleCodeBlock().run()"><AppIcon name="code" :size="16" /></button>
+      <button type="button" class="tool-btn" :class="{ on: isActive('link') }" title="链接" aria-label="链接" @mousedown.prevent @click="openLink()"><AppIcon name="link" :size="16" /></button>
+      <span class="tool-sep" />
+      <button type="button" class="tool-btn" title="插入图片" aria-label="插入图片" @mousedown.prevent @click="chooseImage()"><AppIcon name="image" :size="16" /></button>
+      <button type="button" class="tool-btn" title="插入附件" aria-label="插入附件" @mousedown.prevent @click="chooseAttachment()"><AppIcon name="paperclip" :size="16" /></button>
+      <button type="button" class="tool-btn" title="插入表格" aria-label="插入表格" @mousedown.prevent @click="editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()"><AppIcon name="table" :size="16" /></button>
+      <button type="button" class="tool-btn" title="嵌入视频" aria-label="嵌入视频" @mousedown.prevent @click="videoOpen = true"><AppIcon name="film" :size="16" /></button>
+      <span class="tool-sep" />
+      <button type="button" class="tool-btn" title="撤销" aria-label="撤销" @mousedown.prevent @click="editor?.chain().focus().undo().run()"><AppIcon name="undo" :size="16" /></button>
+      <button type="button" class="tool-btn" title="重做" aria-label="重做" @mousedown.prevent @click="editor?.chain().focus().redo().run()"><AppIcon name="redo" :size="16" /></button>
+      <button type="button" class="tool-btn" title="分割线" aria-label="分割线" @mousedown.prevent @click="editor?.chain().focus().setHorizontalRule().run()"><AppIcon name="minus" :size="16" /></button>
     </div>
 
     <EditorContent v-if="editor" :editor="editor" />
@@ -251,7 +282,7 @@ function isActive(name: string) {
     </NModal>
 
     <NModal v-model:show="videoOpen" preset="card" title="嵌入视频" :style="{ width: '400px', maxWidth: '92vw' }">
-      <p class="mb-2 text-[11px] text-muted">支持 YouTube / Bilibili / Vimeo 的嵌入地址。</p>
+      <p class="mb-2 text-[12px] text-muted">支持 YouTube / Bilibili / Vimeo 的嵌入地址。</p>
       <NInput v-model:value="videoUrl" placeholder="https://player.bilibili.com/player.html?bvid=…" @keyup.enter="applyVideo" />
       <template #footer>
         <div class="flex justify-end gap-2">
@@ -262,16 +293,3 @@ function isActive(name: string) {
     </NModal>
   </div>
 </template>
-
-<style scoped>
-.tb {
-  padding: 2px 6px;
-  border-radius: 5px;
-  font-size: 11.5px;
-  color: var(--ink-2);
-  transition: background 0.16s, color 0.16s;
-}
-.tb:hover { background: var(--surface); color: var(--ink); }
-.tb.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.tb-sep { width: 1px; height: 14px; margin: 0 3px; background: var(--line-2); }
-</style>
